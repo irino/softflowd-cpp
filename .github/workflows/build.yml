@@ -1,0 +1,83 @@
+# .github/workflows/build.yml
+name: build test
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  # The C version, the reference of the comparison (a repository of its own).
+  # An empty ref is the default branch of that repository (master).  Set a
+  # tag or a commit to test against a fixed version of it.
+  SOFTFLOWD_C_REPOSITORY: irino/softflowd
+  SOFTFLOWD_C_REF: ""
+  # The test programs (a repository of its own), checked out as tools/.
+  SOFTFLOWD_TOOLS_REPOSITORY: irino/softflowd-tools
+  SOFTFLOWD_TOOLS_REF: main
+jobs:
+  # The unit tests of the C++ version (softflowd+ and softflowctl+), and a
+  # comparison with the C version (step 6 of the compat test: the exported
+  # datagrams byte for byte, the control replies, the logs, the errors of the
+  # command line, and, as root, a live capture on lo).  The C++ version is
+  # built with AddressSanitizer and UndefinedBehaviorSanitizer.
+  # "ntopng" builds it with -DSOFTFLOWD_CPP_NTOPNG=ON (it needs libzmq) and
+  # compares the ntopng messages of the two versions as well.
+  # The test programs are those of softflowd-tools, checked out as tools/.
+  cpp-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ntopng: [without, with]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out softflowd-tools
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOFTFLOWD_TOOLS_REPOSITORY }}
+          ref: ${{ env.SOFTFLOWD_TOOLS_REF }}
+          path: tools
+
+      # Only the sources of the C version are needed, not its submodules (the
+      # C version has this repository as a submodule).  Its own tools/ is not
+      # used: the one above is.
+      - name: Check out the C version
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOFTFLOWD_C_REPOSITORY }}
+          ref: ${{ env.SOFTFLOWD_C_REF }}
+          path: softflowd-c
+          submodules: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake libpcap-dev autoconf automake libtool \
+            pkg-config python3
+          if [ "${{ matrix.ntopng }}" = with ]; then
+            sudo apt-get install -y --no-install-recommends libzmq3-dev
+          fi
+
+      - name: Build, unit tests, comparison with the C version
+        run: sh .github/scripts/cpp-test.sh ${{ matrix.ntopng == 'with' && 'ntopng' || '' }}
+
+  # The Doxygen comments of the C++ version (the .hpp and .cpp files): a
+  # declaration that has no comment, or a comment that does not match its
+  # declaration, fails the job.  The C version and the Rust version have their
+  # own repositories and their own checks.
+  cpp-doc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake libpcap-dev libzmq3-dev pkg-config doxygen
+
+      - name: Generate the documentation, warnings are errors
+        run: |
+          cmake -S . -B build-doc -DSOFTFLOWD_CPP_NTOPNG=ON \
+            -DSOFTFLOWD_CPP_DOC_WARN_AS_ERROR=ON
+          cmake --build build-doc --target doc

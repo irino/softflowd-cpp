@@ -1,0 +1,14 @@
+# CMake build directories
+/build/
+/build-doc/
+
+# The test programs (softflowd-tools), checked out by CI or by hand
+/tools/
+
+# The C version (the reference of the comparison), checked out by CI or by hand
+/softflowd-c/
+
+# Sample captures that the CI script generates
+/pcaps/
+
+__pycache__/
