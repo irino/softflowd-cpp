@@ -25,7 +25,7 @@ memory-safety practices described in
 
 The C++ version was brought up to the current C version in small patches. The
 C build is the reference: `tools/softflowd_test.py --a
-./softflowd --b ./cpp/build/softflowd+ --strict --psamp` compares the exported
+softflowd-c/softflowd --b ./build/softflowd+ --strict --psamp` compares the exported
 datagrams byte for byte, the control replies, the expiry lines of the `-D` log
 and the flows that a live capture on `lo` exports (Step 6). Not covered: the
 compatibility code of the C version (`--enable-legacy`,
@@ -59,7 +59,7 @@ JSON format of ntopng 5.x and earlier is not implemented. As in the C version,
 the statistics line `Flows exported` stays 0 for ntopng.
 
 ```sh
-cmake -S cpp -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/build-zmq -j
+cmake -S . -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/build-zmq -j
 /tmp/build-zmq/softflowd+ -i eth0 -v ntopng -n 127.0.0.1:5556
 ```
 
@@ -97,7 +97,7 @@ version.
 | ZeroMQ and the fork | The ZeroMQ sockets of `-v ntopng` are made after the fork and before the privilege separation. The C version made them before `daemon ()`, so that a daemon exported nothing (ZeroMQ's I/O threads do not survive a fork); it was changed. A failure is logged with `logit ()` |
 | CI | The job `cpp-test` of `.github/workflows/build.yml` (without and with ZeroMQ) runs `.github/scripts/cpp-test.sh`: the build, `ctest`, `compat --strict --psamp` and the check of the daemon. With ZeroMQ the C version is built with `--enable-ntopng` and passed as `--ntopng-bin`; `-v ntopng-json` is skipped where the build has no JSON |
 | Biflow of ICMP and IPv6 | The records of Biflow of ICMP and of IPv6 carry the interface index and the flow direction as the C version does (they differed at the flowDirection byte). The comparison with the C version covers `-b -T ether -H` with an IPv4 sample (`smoke`) and an IPv6 sample (`smoke6`, made by `gen_ci_smoke_pcap.py -6`), and a live capture on `lo` with `-i 7:lo -b` (the ifIndex, the direction and the counters of the records, with and without `-T ether` and `-H`) |
-| Doxygen | The comments of `cpp/` (`.cpp`, `.hpp`) are Doxygen comments, with the notes on the C version as `@original`. `cmake --build cpp/build --target doc` makes the HTML; with `-DSOFTFLOWD_CPP_DOC_WARN_AS_ERROR=ON` a warning fails the build. The C version has them too: `doxygen Doxyfile` reads the `.c` and `.h` files whose copyright is Damien Miller or Hitoshi Irino (not `convtime.*`, `daemon.c` and `compat/`), each with a `@file` comment, and a struct, a member, a function, a variable, a macro or a type without a comment is a warning. The jobs `cpp-doc` and `doc-c` of `.github/workflows/build.yml` run them, and a warning fails the job. The Rust version is not part of it |
+| Doxygen | The comments of the C++ files (`.cpp`, `.hpp`) are Doxygen comments, with the notes on the C version as `@original`. `cmake --build build --target doc` makes the HTML; with `-DSOFTFLOWD_CPP_DOC_WARN_AS_ERROR=ON` a warning fails the build. The C version has them too: `doxygen Doxyfile` reads the `.c` and `.h` files whose copyright is Damien Miller or Hitoshi Irino (not `convtime.*`, `daemon.c` and `compat/`), each with a `@file` comment, and a struct, a member, a function, a variable, a macro or a type without a comment is a warning. The jobs `cpp-doc` and `doc-c` of `.github/workflows/build.yml` run them, and a warning fails the job. The Rust version is not part of it |
 | `-g` | The cpu clocks are reported when the daemon stops, for a capture file and for a live capture: to the standard error, or to syslog for a daemon; with `-M` the clocks of the export are "n/a". The measurements of compat use an optimized build, as the default build has the sanitizers |
 
 ### Known differences and open items
@@ -110,7 +110,7 @@ version.
   time of `-t` that does not fit an int, the file name of `-r` in "Exporting
   flows from" (cut to 15 characters), and the ToS of an IPv6 packet (a byte
   order mistake in a mask). `PARITY_CLI_ERROR_CASES` holds 75 command lines.
-- The version is `v0.0.1` here and `v1.1.1` in the C version; this is kept.
+- The version is `v1.0.0` here and `v2.0.0` in the C version; this is kept.
 - A daemon leaves its pid file and its control socket when it stops, in both
   versions: it is in a chroot as the user `nobody`, which cannot remove them.
   Removing them through a directory descriptor kept from before the chroot was

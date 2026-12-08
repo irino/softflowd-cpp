@@ -1,11 +1,13 @@
 # softflowd+
 
+[English](README.md)
+
 [irino/softflowd](https://github.com/irino/softflowd)(Cで書かれたフロー監視・
 NetFlowエクスポートのデーモン)を、メモリ安全性に配慮したモダンなC++で書き直したものです。
 実行ファイルは`softflowd+`、`softflowctl+`と、フローコレクタの`softflowd_collector+`です。
 `softflowd_collector+`はNetFlow v1/v5/v9とIPFIXをCSV(`-t`で`collector.pl`のテキスト形式)で表示し、PythonもPerlも要りません。
 
-親ディレクトリのC版が基準です。C++版は、コマンドライン、エクスポートするデータグラム、
+C版([irino/softflowd](https://github.com/irino/softflowd))が基準です。C++版は、コマンドライン、エクスポートするデータグラム、
 制御ソケット、ログ、統計をC版に合わせ、バイト単位で比較します。設計と各Stageの変更点は
 [ClaudeOutputDocument.ja.md](ClaudeOutputDocument.ja.md)を参照してください(Stage 8が
 現在のC版への追従です)。
@@ -13,8 +15,8 @@ NetFlowエクスポートのデーモン)を、メモリ安全性に配慮した
 ## ビルド
 
 ```sh
-cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Debug
-cmake --build cpp/build -j
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j
 ```
 
 依存: libpcap。既定のビルドタイプは`Debug`で、AddressSanitizerと
@@ -27,7 +29,7 @@ ZeroMQで送信)をビルドします。libzmqが必要です。
 ## APIドキュメント
 
 ```sh
-cmake --build cpp/build --target doc      # HTMLはcpp/build/doc/html
+cmake --build build --target doc      # HTMLはbuild/doc/html
 ```
 
 Doxygen(図にはGraphviz)が必要です。ソースのコメントはDoxygenコメントで、C++コードの
@@ -39,16 +41,22 @@ Doxygen(図にはGraphviz)が必要です。ソースのコメントはDoxygen�
 ## テスト
 
 ```sh
-ctest --test-dir cpp/build --output-on-failure      # 単体テスト
+ctest --test-dir build --output-on-failure      # 単体テスト
 ```
 
-C版との比較は`tools/softflowd_test.py`です。先にC版をビルドします
-(`autoreconf -if && ./configure && make`。ntopngを比較するときは`--enable-ntopng`を付けます)。
+C版との比較は[softflowd-tools](https://github.com/irino/softflowd-tools)の`tools/softflowd_test.py`です。
+ツールもC版もこのリポジトリには含まれません。それぞれ`tools/`と`softflowd-c/`にcloneし
+(どちらもgitは無視します)、C版をビルドします(`autoreconf -if && ./configure && make`。
+ntopngを比較するときは`--enable-ntopng`を付けます)。`.github/scripts/cpp-test.sh`は、
+CIと同じようにこれを全部行います。
 
 ```sh
+git clone https://github.com/irino/softflowd-tools.git tools
+git clone https://github.com/irino/softflowd.git softflowd-c
+(cd softflowd-c && autoreconf -if && ./configure && make)
 python3 tools/gen_ci_smoke_pcap.py /tmp/pc/http.cap
-python3 tools/softflowd_test.py --a ./softflowd --b ./cpp/build/softflowd+ \
-  --ctl-a ./softflowctl --ctl-b ./cpp/build/softflowctl+ --strict --psamp --pcap-dir /tmp/pc \
+python3 tools/softflowd_test.py --a softflowd-c/softflowd --b ./build/softflowd+ \
+  --ctl-a softflowd-c/softflowctl --ctl-b ./build/softflowctl+ --strict --psamp --pcap-dir /tmp/pc \
   --no-benchmark --no-gauge-clock --no-cache
 ```
 
@@ -59,7 +67,7 @@ python3 tools/softflowd_test.py --a ./softflowd --b ./cpp/build/softflowd+ \
 
 ## C版との既知の差
 
-- バージョン表示は`v0.0.1`です(C版は`v1.1.1`)。
+- バージョン表示は`v1.0.0`です(C版は`v2.0.0`)。
 - 統計の`Flow table:`行は、ハッシュ関数が異なるため一致しません。
 - 未実装: `--enable-ifname`(データレコードのinterfaceName。オプションレコードには常に入ります)、互換コード
   (`--enable-legacy`、`--enable-compat-export`)、ntopng 5.x以前のJSONエクスポート。

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(softflowd+ VERSION 0.0.1 LANGUAGES CXX)
+project(softflowd+ VERSION 1.0.0 LANGUAGES CXX)
 
 # Applied at directory scope (not just to a single target) because
 # SOFTFLOWD_CPP_LOGIC_SOURCES, which includes softflowd.cpp, is compiled
@@ -187,7 +187,7 @@ if(DOXYGEN_FOUND)
   set(DOXYGEN_RECURSIVE YES)
   set(DOXYGEN_FILE_PATTERNS "*.hpp" "*.cpp" "*.md")
   set(DOXYGEN_EXCLUDE_PATTERNS "*/build*/*")
-  set(DOXYGEN_USE_MDFILE_AS_MAINPAGE "${CMAKE_CURRENT_SOURCE_DIR}/README.en.md")
+  set(DOXYGEN_USE_MDFILE_AS_MAINPAGE "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
   set(DOXYGEN_EXTRACT_STATIC YES)
   set(DOXYGEN_EXTRACT_ANON_NSPACES YES)
   set(DOXYGEN_BUILTIN_STL_SUPPORT YES)
@@ -202,6 +202,6 @@ if(DOXYGEN_FOUND)
     set(DOXYGEN_HAVE_DOT YES)
   endif()
   doxygen_add_docs(doc
-    include src README.en.md ClaudeOutputDocument.en.md
+    include src README.md ClaudeOutputDocument.en.md
     COMMENT "Generating the API documentation with Doxygen")
 endif()

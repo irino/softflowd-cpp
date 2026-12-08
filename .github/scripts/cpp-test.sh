@@ -12,7 +12,7 @@
 # softflowd-c, a directory of this repository) before running this script.  The
 # test programs are those of softflowd-tools, which CI checks out as tools/
 # (https://github.com/irino/softflowd-tools; clone it there by hand).  They
-# default to the paths of the monorepo (./softflowd, cpp/build/, ...), so every
+# default to the paths of the layout of softflowd (./softflowd, cpp/build/, ...), so every
 # binary is named on the command line here.
 #
 # usage: cpp-test.sh [ntopng]

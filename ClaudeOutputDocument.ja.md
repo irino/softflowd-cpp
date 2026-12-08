@@ -22,7 +22,7 @@
 ## Stage 8: C言語版の最新実装への追従
 
 C++版を、小さなパッチを重ねてC言語版の最新実装に追従させました。基準はC版のビルドです。
-`tools/softflowd_test.py --a ./softflowd --b ./cpp/build/softflowd+ --strict --psamp`
+`tools/softflowd_test.py --a softflowd-c/softflowd --b ./build/softflowd+ --strict --psamp`
 が、エクスポートされたデータグラムのバイト単位の一致、制御コマンドの応答、`-D`ログのexpire行、
 `lo`でのライブキャプチャがエクスポートするフローを比較します(Step 6)。対象外は、C版の互換コード
 (`--enable-legacy`、`--enable-compat-export`)とntopng 5.x以前向けのJSONエクスポートです。
@@ -49,7 +49,7 @@ PSAMPはC版の形式です。1つのメッセージが1つのキャプチャし
 未実装です。C版と同じく、統計行の`Flows exported`はntopngでは0のままです。
 
 ```sh
-cmake -S cpp -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/build-zmq -j
+cmake -S . -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/build-zmq -j
 /tmp/build-zmq/softflowd+ -i eth0 -v ntopng -n 127.0.0.1:5556
 ```
 
@@ -85,7 +85,7 @@ cmake -S cpp -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/b
 | ZeroMQとfork | `-v ntopng`のZeroMQソケットは、forkの後、権限分離の前に作ります。C版は`daemon ()`の前に作っていたため、デーモンは何もエクスポートしませんでした(ZeroMQのI/Oスレッドはforkで引き継がれません)。C版も直しました。失敗は`logit ()`でログに出します |
 | CI | `.github/workflows/build.yml`のジョブ`cpp-test`(ZeroMQなし/あり)が`.github/scripts/cpp-test.sh`を実行します。ビルド、`ctest`、`compat --strict --psamp`、デーモンの検査です。ZeroMQありでは、C版を`--enable-ntopng`でビルドして`--ntopng-bin`に渡します。JSON対応のないビルドでは`-v ntopng-json`をスキップします |
 | ICMPとIPv6のBiflow | ICMPとIPv6のBiflowのレコードが持つインターフェースインデックスとフロー方向を、C版と同じにしました(flowDirectionのバイトが違っていました)。C版との比較は、`-b -T ether -H`をIPv4のサンプル(`smoke`)とIPv6のサンプル(`gen_ci_smoke_pcap.py -6`で作る`smoke6`)で、さらに`lo`のライブキャプチャの`-i 7:lo -b`(レコードのifIndex・方向・カウンタ。`-T ether`と`-H`の有無とも)で確認します |
-| Doxygen | `cpp/`のコメント(`.cpp`、`.hpp`)はDoxygenコメントで、C版についての注記は`@original`です。`cmake --build cpp/build --target doc`でHTMLを作り、`-DSOFTFLOWD_CPP_DOC_WARN_AS_ERROR=ON`なら警告でビルドが失敗します。C版も同じです。`doxygen Doxyfile`は、著作権がDamien MillerかHitoshi Irinoの`.c`と`.h`(`convtime.*`、`daemon.c`、`compat/`を除く)を、`@file`コメントつきで読み、コメントのない構造体・メンバー・関数・変数・マクロ・型は警告です。`.github/workflows/build.yml`のジョブ`cpp-doc`と`doc-c`が実行し、警告でジョブが失敗します。Rust版は対象外です |
+| Doxygen | C++のファイル(`.cpp`、`.hpp`)のコメントはDoxygenコメントで、C版についての注記は`@original`です。`cmake --build build --target doc`でHTMLを作り、`-DSOFTFLOWD_CPP_DOC_WARN_AS_ERROR=ON`なら警告でビルドが失敗します。C版も同じです。`doxygen Doxyfile`は、著作権がDamien MillerかHitoshi Irinoの`.c`と`.h`(`convtime.*`、`daemon.c`、`compat/`を除く)を、`@file`コメントつきで読み、コメントのない構造体・メンバー・関数・変数・マクロ・型は警告です。`.github/workflows/build.yml`のジョブ`cpp-doc`と`doc-c`が実行し、警告でジョブが失敗します。Rust版は対象外です |
 | `-g` | cpu clocksは、キャプチャファイルでもライブでも、停止時に報告します(標準エラー。デーモンはsyslog)。`-M`ではエクスポートのclockは"n/a"です。compatの測定は、既定のビルドがサニタイザ付きのため、最適化ビルドで行います |
 
 ### 既知の差と未完了の項目
@@ -95,7 +95,7 @@ cmake -S cpp -B /tmp/build-zmq -DSOFTFLOWD_CPP_NTOPNG=ON && cmake --build /tmp/b
   設定していないerrnoの文面)、`-n`と`-R`の65535を超えるポート、intに収まらない`-t`の時間、
   "Exporting flows from"に表示される`-r`のファイル名(15文字に切り詰め)、IPv6パケットのToS(マスクの
   バイト順の誤り)です。`PARITY_CLI_ERROR_CASES`は75件です。
-- バージョン表示は、C++版が`v0.0.1`、C版が`v1.1.1`です。このままにします。
+- バージョン表示は、C++版が`v1.0.0`、C版が`v2.0.0`です。このままにします。
 - デーモンは、どちらの版も、停止後にpidファイルと制御ソケットが残ります。chrootの中のユーザー`nobody`が
   消せないためです。chrootの前に開いたディレクトリのファイル記述子で消す方法を試しましたが、`nobody`が
   書き込めないディレクトリでは失敗しました(`EACCES`)。
