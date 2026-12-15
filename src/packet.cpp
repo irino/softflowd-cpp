@@ -293,7 +293,8 @@ PacketParser::parse_transport (
 FlowKey
 make_flow_key (const ParsedPacket &packet, TrackLevel track_level,
                std::array<std::uint16_t, 2> vlanid,
-               std::array<std::array<std::uint8_t, 6>, 2> ethermac) {
+               std::array<std::array<std::uint8_t, 6>, 2> ethermac,
+               std::span<const std::uint32_t> mpls_shims) {
   const std::uint8_t tos = track_level >= TrackLevel::FullTos ? packet.tos : 0;
   if (track_level < TrackLevel::FullVlan) {
     vlanid = {0, 0};
@@ -303,7 +304,7 @@ make_flow_key (const ParsedPacket &packet, TrackLevel track_level,
   }
   return FlowKey::make_canonical (packet.src, packet.dst, packet.src_port,
                                   packet.dst_port, packet.protocol, tos,
-                                  vlanid, ethermac);
+                                  vlanid, ethermac, mpls_shims);
 }
 
 std::uint8_t
@@ -343,6 +344,7 @@ namespace {
 struct MplsShimEntry {
   std::uint32_t section;  ///< The top 3 octets of the entry: the label (20 bits), EXP (3 bits) and S (1 bit); the TTL is dropped.
   bool bottom_of_stack;   ///< true for the last entry of the stack (the S bit).
+  std::uint32_t shim;     ///< The whole entry, the TTL too: C has it in the key of the flow.
 };
 
 /**
@@ -374,7 +376,7 @@ parse_mpls_label_stack (std::span<const std::uint8_t> data, std::size_t &consume
       (static_cast<std::uint32_t> (data[offset + 2]) << 8) |
       static_cast<std::uint32_t> (data[offset + 3]);
     const bool bottom = (shim & 0x00000100u) != 0;  // the S bit
-    labels.push_back (MplsShimEntry{shim >> 8, bottom});
+    labels.push_back (MplsShimEntry{shim >> 8, bottom, shim});
     offset += 4;
     if (bottom) {
       break;
@@ -446,8 +448,10 @@ classify_frame (const softflowd_cpp::CapturedPacket &pkt, softflowd_cpp::Datalin
         return std::nullopt;
       }
       frame.mpls_labels.reserve (shim_entries->size());
+      frame.mpls_shims.reserve (shim_entries->size());
       for (const auto &entry : *shim_entries) {
         frame.mpls_labels.push_back (entry.section);
+        frame.mpls_shims.push_back (entry.shim);
       }
       frame.af = (ip_bytes[consumed] >> 4) == 6 ? AddressFamily::IPv6
                                                 : AddressFamily::IPv4;
@@ -461,7 +465,7 @@ classify_frame (const softflowd_cpp::CapturedPacket &pkt, softflowd_cpp::Datalin
   }
   const AddressFamily af =
     (ip_bytes[0] >> 4) == 6 ? AddressFamily::IPv6 : AddressFamily::IPv4;
-  return FrameClassification{af, 0, {}, 0, 0, {}};
+  return FrameClassification{af, 0, {}, {}, 0, 0, {}};
 }
 
 }  // namespace softflowd_cpp

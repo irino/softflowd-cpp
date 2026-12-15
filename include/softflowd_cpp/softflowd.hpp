@@ -15,6 +15,7 @@
 #ifndef SOFTFLOWD_HPP
 #define SOFTFLOWD_HPP
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <compare>
@@ -153,7 +154,7 @@ using MplsLabelStack = std::vector<std::uint32_t>;
 // ---------------------------------------------------------------------
 
 /**
- * @brief The key that identifies a flow: its two endpoints in canonical order, the protocol and, depending on the track level, ToS, the VLAN IDs and the Ethernet addresses.
+ * @brief The key that identifies a flow: its two endpoints in canonical order, the protocol, the MPLS label stack and, depending on the track level, ToS, the VLAN IDs and the Ethernet addresses.
  *
  * @original struct FLOW mixed two responsibilities in one struct:
  *   (a) the fields used as a lookup key (addr/port/protocol/tos/vlanid...)
@@ -182,6 +183,7 @@ public:
    * @param tos The type of service; 0 unless the track level asks for it.
    * @param vlanid The VLAN IDs of the two ends, in the order of @p addr_a and @p addr_b.
    * @param ethermac The Ethernet addresses of the two ends, in the order of @p addr_a and @p addr_b.
+   * @param mpls_shims The whole label stack entries of the packet (the TTL too), outermost first; only the first 10 are kept. They are not swapped: the packets of the two directions have a stack of their own.
    * @return The key; the numerically smaller address (then port) is in slot 0, and the VLAN IDs and Ethernet addresses are swapped with it.
    *
    * @original just before inserting/looking up a flow, softflowd.c had a
@@ -199,7 +201,8 @@ public:
                   std::uint8_t protocol, std::uint8_t tos,
                   std::array<std::uint16_t, 2> vlanid,
                   std::array<std::array<std::uint8_t, 6>, 2>
-                    ethermac = {}) {
+                    ethermac = {},
+                  std::span<const std::uint32_t> mpls_shims = {}) {
     FlowKey key;
     // Original used a hand-written memcmp-based comparison for the same
     // normalization. std::array's operator< is a guaranteed
@@ -222,6 +225,12 @@ public:
     }
     key.protocol_ = protocol;
     key.tos_ = tos;
+    // Original: flow_compare() compares mplsLabelStackDepth, then the first
+    // `depth` entries of mplsLabels, which are the 4 bytes of the entries with
+    // the TTL; this is so at every track level and whatever -x is.
+    key.mpls_depth_ = static_cast<std::uint8_t> (
+      std::min<std::size_t> (mpls_shims.size(), key.mpls_.size()));
+    std::copy_n (mpls_shims.begin(), key.mpls_depth_, key.mpls_.begin());
     return key;
   }
 
@@ -279,6 +288,24 @@ public:
   ethermac () const noexcept {
     return ethermac_;
   }
+  /**
+     * @brief The number of MPLS label stack entries in the key.
+     *
+     * @return The number of entries, at most 10.
+     */
+  std::uint8_t
+  mpls_depth () const noexcept {
+    return mpls_depth_;
+  }
+  /**
+     * @brief The MPLS label stack entries of the key.
+     *
+     * @return The first mpls_depth() entries, outermost first, as the 32 bits of the wire (Label, Exp, S and TTL); the others are 0.
+     */
+  const std::array<std::uint32_t, 10> &
+  mpls () const noexcept {
+    return mpls_;
+  }
 
   /**
      * @brief Orders two keys; with operator== it serves both backends of the flow table.
@@ -289,7 +316,7 @@ public:
      * declaration serves both FlowTable backends described below.
      *
      * Original: softflowd.c's flow_compare() -- compares af/addr/protocol/
-     * port(/vlanid/ethermac when tracked) only; ToS is *not* part of flow
+     * port(/vlanid/ethermac when tracked) and the MPLS label stack only; ToS is *not* part of flow
      * identity there by default (see TrackLevel::IpProtoPort's comment).
      * tos_ is always a member of FlowKey (so it participates in this
      * defaulted comparison uniformly), but callers below only pass a real
@@ -321,6 +348,8 @@ private:
   std::array<std::array<std::uint8_t, 6>, 2> ethermac_{};  ///< The Ethernet addresses of the two ends.
   std::uint8_t protocol_{0};                               ///< The IP protocol number.
   std::uint8_t tos_{0};                                    ///< The type of service.
+  std::uint8_t mpls_depth_{0};                             ///< The number of MPLS label stack entries, at most 10.
+  std::array<std::uint32_t, 10> mpls_{};                   ///< The MPLS label stack entries, the first mpls_depth_ of them.
 };
 
 /**
@@ -672,6 +701,10 @@ struct std::hash<softflowd_cpp::FlowKey> {
       }
     }
     mix (std::hash<std::uint8_t>{}(k.tos()));
+    mix (std::hash<std::uint8_t>{}(k.mpls_depth()));
+    for (std::size_t i = 0; i < k.mpls_depth(); ++i) {
+      mix (std::hash<std::uint32_t>{}(k.mpls()[i]));
+    }
     return h;
   }
 };

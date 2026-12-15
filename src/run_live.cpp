@@ -252,7 +252,8 @@ run_live_capture (const DaemonConfig &config,
     }
 
     const auto key = make_flow_key (*parsed, parser.track_level(),
-                                    {frame->vlanid, 0}, frame->ethermac);
+                                    {frame->vlanid, 0}, frame->ethermac,
+                                    frame->mpls_shims);
     const std::uint8_t direction = flow_direction (key, *parsed);
     const std::size_t size_before = table.size();
     Flow &flow = table.record_packet (

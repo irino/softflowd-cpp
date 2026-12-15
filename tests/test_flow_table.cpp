@@ -41,6 +41,36 @@ void test_canonical_key_is_symmetric() {
     assert(k1 == k2);
 }
 
+// Original: flow_compare() compares mplsLabelStackDepth and then the first
+// `depth` entries (4 bytes each, the TTL too) of mplsLabels, at every track
+// level and whatever -x is; only the first 10 entries are kept.
+void test_key_has_the_mpls_label_stack() {
+    const auto a = make_v4(10, 0, 0, 1);
+    const auto b = make_v4(10, 0, 0, 2);
+    const auto make = [&] (std::vector<std::uint32_t> shims) {
+        return FlowKey::make_canonical(a, b, 1000, 80, 6, 0, {0, 0}, {}, shims);
+    };
+    const std::uint32_t l1 = 0x12345140;  // Label 0x12345, Exp 0, S 0, TTL 64
+    const std::uint32_t l2 = 0x12456341;  // Label 0x12456, Exp 1, S 1, TTL 65
+
+    assert(make({l1, l2}) == make({l1, l2}));
+    assert(make({l1, l2}) != make({l1}));                 // the depth differs
+    assert(make({l1, l2}) != make({l2, l1}));             // the order differs
+    assert(make({l1, l2}) != make({l1, l2 - 1}));         // the TTL differs
+    assert(make({}) == FlowKey::make_canonical(a, b, 1000, 80, 6, 0, {0, 0}));
+    assert(make({0}) != make({}));                        // an entry of 0 is not no entry
+    assert(std::hash<FlowKey>{}(make({l1, l2})) == std::hash<FlowKey>{}(make({l1, l2})));
+
+    // Only the first 10 entries are in the key, as in C.
+    std::vector<std::uint32_t> eleven(11, l1);
+    std::vector<std::uint32_t> ten(10, l1);
+    eleven[10] = l2;
+    assert(make(eleven) == make(ten));
+    assert(make(eleven).mpls_depth() == 10);
+    eleven[9] = l2;
+    assert(make(eleven) != make(ten));
+}
+
 // Parameterized over the backend so both std::unordered_map and std::map
 // (a real red-black tree) are exercised with identical logic.
 template <FlowIndexBackend Backend>
@@ -451,6 +481,7 @@ test_collision_mode_evicts_the_resident_flow () {
 
 int main() {
     test_canonical_key_is_symmetric();
+    test_key_has_the_mpls_label_stack();
     test_usage_buckets_follow_max_flows();
     test_next_expire_clusters_by_interval<FlowIndexBackend::Hash>();
     test_next_expire_clusters_by_interval<FlowIndexBackend::Tree>();

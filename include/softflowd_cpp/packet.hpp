@@ -163,6 +163,7 @@ private:
  * @param track_level The -T level, which decides the fields that belong to the key.
  * @param vlanid The VLAN IDs of the source and of the destination.
  * @param ethermac The Ethernet addresses of the source and of the destination.
+ * @param mpls_shims The whole MPLS label stack entries of the frame; they are part of the key at every track level.
  * @return The key.
  *
  * @original the "decide addr[ndx] vs addr[ndx^1] ordering" step that
@@ -175,7 +176,8 @@ private:
 FlowKey
 make_flow_key (const ParsedPacket &packet, TrackLevel track_level,
                std::array<std::uint16_t, 2> vlanid = {0, 0},
-               std::array<std::array<std::uint8_t, 6>, 2> ethermac = {});
+               std::array<std::array<std::uint8_t, 6>, 2> ethermac = {},
+               std::span<const std::uint32_t> mpls_shims = {});
 
 /**
  * @brief Tells which end of a flow the source of a packet is.
@@ -251,6 +253,7 @@ struct FrameClassification {
   softflowd_cpp::AddressFamily af;                        ///< The family of the IP header.
   std::size_t ip_offset;                                  ///< The bytes to skip, from the start of ip_bytes, to reach the IP header.
   std::vector<std::uint32_t> mpls_labels;                 ///< The MPLS labels, outermost first; empty when the frame is not MPLS.
+  std::vector<std::uint32_t> mpls_shims;                  ///< The whole MPLS label stack entries (the TTL too), outermost first, for the key of the flow; empty when the frame is not MPLS.
   std::size_t vlan_size = 0;                              ///< The size of the 802.1Q tag: 4 for a tagged Ethernet frame, otherwise 0.
   std::uint16_t vlanid = 0;                               ///< The VLAN ID without the priority bits; 0 for an untagged frame.
   std::array<std::array<std::uint8_t, 6>, 2> ethermac{};  ///< The source and the destination Ethernet address.
