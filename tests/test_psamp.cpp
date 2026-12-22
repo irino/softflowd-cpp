@@ -122,6 +122,15 @@ test_message_is_decoded_and_the_frame_is_cut_at_what_was_received () {
   // The template message is not a data record of softflowd.
   assert (!decode_psamp_message (packets[0]).has_value());
 
+  {
+    // A message or a set that is longer than what holds it is discarded.
+    for (const std::size_t at : {std::size_t{2}, std::size_t{18}}) {
+      auto malformed = packets[1];
+      malformed.at (at) = 0xff;
+      assert (!decode_psamp_message (malformed).has_value());
+    }
+  }
+
   const auto decoded = decode_psamp_message (packets[1]);
   assert (decoded.has_value());
   assert (decoded->original_length == 100 && decoded->frame == frame);
@@ -130,10 +139,18 @@ test_message_is_decoded_and_the_frame_is_cut_at_what_was_received () {
                     .count();
   assert (us >= -2 && us <= 2);  // NTP fraction rounding
 
-  // A datagram that ends inside the frame section.
-  const std::vector<std::uint8_t> shorter (packets[1].begin(), packets[1].begin() + 38 + 30);
+  // A set that ends inside the frame section.
+  std::vector<std::uint8_t> shorter (packets[1].begin(), packets[1].begin() + 38 + 30);
+  shorter[2] = 0;
+  shorter[3] = 68;  // the Length of the message
+  shorter[18] = 0;
+  shorter[19] = 52;  // the Length of the set
   const auto cut = decode_psamp_message (shorter);
   assert (cut.has_value() && cut->frame.size() == 30 && cut->original_length == 100);
+
+  // A datagram that was cut on the way is discarded (RFC 7011 section 9.1).
+  shorter.pop_back();
+  assert (!decode_psamp_message (shorter).has_value());
 }
 
 void
