@@ -372,7 +372,7 @@ public:
 
   /**
      * @brief The IPFIX sequence number of the next message: the count of Data
-     * Records built so far.
+     * Records built so far, including Options Data Records.
      * @return The sequence number.
      */
   std::uint32_t

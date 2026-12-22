@@ -696,18 +696,23 @@ IpfixExporter::build_packets (
       const std::size_t header_len = header_size();
 
       const bool send_template = (packets_since_template_ == 0);
+      // The records before the Data Records of this message: four Template
+      // Records, one Options Template Record and one Options Data Record.
+      std::uint16_t header_records = send_template ? 6 : 0;
+      // The Options Data Record is a Data Record of IPFIX too.
+      std::uint32_t option_data_records = send_template ? 1 : 0;
       if (send_template) {
         write_template_set (body);
         write_options_set (body);
         if (template_only_packets != nullptr) {
-          // The count of NetFlow v9 is 1 and its sequence number counts
-          // packets; the sequence number of IPFIX is that of the next data
-          // record, as in the original.
+          // The count of NetFlow v9 is that of all records and its sequence
+          // number counts packets; the sequence number of IPFIX is the
+          // number of Data Records sent before this message.
           ByteWriter packet;
           write_header (packet,
                         version_ == MessageVersion::Ipfix
                           ? static_cast<std::uint16_t> (header_len + body.size())
-                          : std::uint16_t{1},
+                          : header_records,
                         now, wall_now);
           if (version_ == MessageVersion::NetFlow9) {
             ++v9_sequence_;
@@ -716,6 +721,9 @@ IpfixExporter::build_packets (
           template_only_packets->push_back (packets.size());
           packets.push_back (packet.take());
           body = ByteWriter{};
+          sequence_ += option_data_records;
+          option_data_records = 0;
+          header_records = 0;
         }
       }
 
@@ -779,18 +787,15 @@ IpfixExporter::build_packets (
         finish_set (body, set_header_pos, header_len);
       }
 
-      // Original: `*records_sent += records;` happens BEFORE
-      // `ipfix->sequence = htonl(*records_sent ...)` -- the header's
-      // Sequence Number for a packet is the cumulative Data Record
-      // count INCLUDING this packet's own records, not the count
-      // from before it.
-      sequence_ += data_records_in_packet;
       ByteWriter packet;
       const auto length_or_count = static_cast<std::uint16_t> (
         version_ == MessageVersion::Ipfix
           ? header_len + body.size()
-          : data_records_in_packet);
+          : header_records + data_records_in_packet);
       write_header (packet, length_or_count, now, wall_now);
+      // RFC 7011 section 3.1: the Sequence Number does not count the Data
+      // Records of its own message.
+      sequence_ += data_records_in_packet + option_data_records;
       if (version_ == MessageVersion::NetFlow9) {
         ++v9_sequence_;
       }

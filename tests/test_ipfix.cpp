@@ -81,7 +81,7 @@ void test_netflow9_header_and_sets() {
     assert(packets.size() == 1);
     const auto& pkt = packets[0];
     assert(read_u16(pkt, 0) == 9);          // version
-    assert(read_u16(pkt, 2) == 2);          // data records (one per direction)
+    assert(read_u16(pkt, 2) == 8);          // all records: 4 + 1 templates, 1 option, 2 data
     assert(read_u32(pkt, 4) == 2000);       // sysUpTime
     assert(read_u32(pkt, 8) == 1700000000); // unix_secs
     assert(read_u32(pkt, 12) == 1);         // sequence counts packets from 1
@@ -196,7 +196,7 @@ test_template_only_packet_is_reported_separately () {
             (version == MessageVersion::Ipfix ? 2 : 0));
     assert (read_u16 (packets[1], header) == 1024);
     if (version == MessageVersion::NetFlow9) {
-      assert (read_u16 (packets[0], 2) == 1);  // count
+      assert (read_u16 (packets[0], 2) == 6);  // count
       assert (read_u32 (packets[0], 12) == 1);
       assert (read_u32 (packets[1], 12) == 2);
     }
@@ -278,8 +278,10 @@ void test_header_version_and_length() {
     // Set ID 2 (Template Set) must be the first Set after the 16-byte header.
     assert(read_u16(pkt, 16) == 2);
 
-    // Sequence counts Data Records, and exactly one was sent.
-    assert(exporter.sequence() == 1);
+    // One Flow Data Record and one Options Data Record were sent.  The message
+    // itself does not count them.
+    assert(read_u32(pkt, 8) == 0);
+    assert(exporter.sequence() == 2);
 }
 
 void test_absolute_timestamp_round_trip() {
@@ -350,9 +352,14 @@ void test_sequence_counts_data_records_not_templates() {
 
     exporter.build_packets(records, boot + 1s,
                             std::chrono::system_clock::time_point(1700000000s));
-    // 3 directional data records were sent (the Template Set's 2 template
-    // definitions must NOT be counted, unlike NetFlow v9's record_count).
-    assert(exporter.sequence() == 3);
+    // 3 directional data records and the Options Data Record were sent (the
+    // Template Records are not counted, unlike in the count of NetFlow v9).
+    assert(exporter.sequence() == 4);
+
+    // The next message carries the number of records sent before it.
+    const auto next = exporter.build_packets(records, boot + 1s,
+                            std::chrono::system_clock::time_point(1700000000s));
+    assert(read_u32(next[0], 8) == 4);
 }
 
 void test_biflow_combines_both_directions_into_one_record() {
@@ -378,8 +385,9 @@ void test_biflow_combines_both_directions_into_one_record() {
     const auto& pkt = packets[0];
 
     // Exactly one Data Record for a bidirectional flow (not two, unlike
-    // the default per-direction encoding) -> sequence increments by 1.
-    assert(exporter.sequence() == 1);
+    // the default per-direction encoding) -> sequence increments by 1, and by
+    // 1 for the Options Data Record.
+    assert(exporter.sequence() == 2);
 
     // Find the IPv4 Data Set and confirm its record count implies a
     // single, wider record rather than two ordinary ones.
@@ -417,8 +425,8 @@ void test_biflow_exports_icmp_flow_per_direction() {
     assert(packets.size() == 1);
     const auto& pkt = packets[0];
 
-    // One record for each direction, as without -b.
-    assert(exporter.sequence() == 2);
+    // One record for each direction, as without -b, and the Options Data Record.
+    assert(exporter.sequence() == 3);
 
     // addr(8) + time(16) + common(18) + icmp(5) = 47 bytes for each record,
     // no Reverse Information Elements; 4 + 2 * 47 = 98, padded to 100.

@@ -95,8 +95,8 @@ IpfixExporter::write_header (
   const auto export_time = std::chrono::system_clock::to_time_t (wall_now);
 
   if (version_ == MessageVersion::NetFlow9) {
-    // Original: struct NETFLOW9_HEADER. The count is the number of data
-    // records and the sequence number counts packets.
+    // Original: struct NETFLOW9_HEADER. The count is the number of all
+    // records (RFC 3954 section 5.1) and the sequence number counts packets.
     writer.put_u16 (9);  // version
     writer.put_u16 (length_or_count);
     writer.put_u32 (uptime_ms_unclamped (boot_time_, now));
