@@ -203,9 +203,25 @@ public:
   void
   send_packet (const std::vector<std::uint8_t> &packet, bool load_balance);
 
+  /**
+     * @brief Sends an IPFIX message with the Sequence Number of each destination.
+     *
+     * RFC 7011 section 3.1: the Sequence Number counts the Data Records sent
+     * before in one Transport Session, so each destination has its own.
+     *
+     * @param packet The serialized message; its Sequence Number is replaced.
+     * @param data_records The number of Data Records in the message.
+     * @param load_balance Send it to the next destination only (-l).
+     */
+  void
+  send_ipfix (std::vector<std::uint8_t> packet, std::uint32_t data_records,
+              bool load_balance);
+
 private:
   std::vector<ExportDestination> destinations_;  ///< The destinations.
   std::uint64_t sent_ = 0;                       ///< The packets sent, which picks the next destination with -l.
+  /** The IPFIX Data Records sent to each destination. */
+  std::vector<std::uint32_t> ipfix_data_records_;
 };
 
 }  // namespace softflowd_cpp

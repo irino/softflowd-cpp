@@ -205,6 +205,7 @@ ExportDestination::send_packet (const std::vector<std::uint8_t> &packet) const {
 void
 ExportDestinationSet::add (ExportDestination destination) {
   destinations_.push_back (std::move (destination));
+  ipfix_data_records_.push_back (0);
 }
 
 void
@@ -225,6 +226,29 @@ ExportDestinationSet::send_packet (const std::vector<std::uint8_t> &packet,
   }
   // Original: send_multi_destinations() counts every packet, so a packet
   // that went to all destinations also advances the rotation.
+  ++sent_;
+}
+
+void
+ExportDestinationSet::send_ipfix (std::vector<std::uint8_t> packet,
+                                  std::uint32_t data_records,
+                                  bool load_balance) {
+  if (destinations_.empty()) {
+    return;
+  }
+  const std::size_t next = sent_ % destinations_.size();
+  for (std::size_t i = 0; i < destinations_.size(); ++i) {
+    if (load_balance && i != next) {
+      continue;
+    }
+    // The Sequence Number is at offset 8 of the Message Header.
+    for (std::size_t byte = 0; byte < 4; ++byte) {
+      packet.at (8 + byte) = static_cast<std::uint8_t> (
+        ipfix_data_records_[i] >> (8 * (3 - byte)));
+    }
+    destinations_[i].send_packet (packet);
+    ipfix_data_records_[i] += data_records;
+  }
   ++sent_;
 }
 

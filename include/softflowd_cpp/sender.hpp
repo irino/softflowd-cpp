@@ -286,7 +286,8 @@ public:
 private:
   void
   dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
-            const std::vector<std::size_t> &to_all_destinations = {});
+            const std::vector<std::size_t> &to_all_destinations = {},
+            std::optional<std::uint32_t> ipfix_sequence_end = std::nullopt);
 
   ExportFormat format_;
   bool gauge_clock_;

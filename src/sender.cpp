@@ -319,7 +319,10 @@ ExportPipeline::export_now (const std::vector<softflowd_cpp::ExportRecord> &reco
     case ExportFormat::None:
       break;
   }
-  dispatch (packets, template_only);
+  dispatch (packets, template_only,
+            format_ == ExportFormat::Ipfix
+              ? std::optional<std::uint32_t> (ipfix_->sequence())
+              : std::nullopt);
   // Original: NetFlow v1/v5/v9 and IPFIX (non-biflow) each split a
   // single (bidirectional) internal flow into up to two exported
   // records -- one per direction that actually carried traffic
@@ -374,12 +377,13 @@ ExportPipeline::export_psamp (const softflowd_cpp::PsampSample &sample, bool adj
   std::vector<std::size_t> template_only;
   const auto packets = psamp_->build_packets (
     sample, std::chrono::system_clock::now(), adjust_time, &template_only);
-  dispatch (packets, template_only);
+  dispatch (packets, template_only, psamp_->sequence());
 }
 
 void
 ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
-                          const std::vector<std::size_t> &to_all_destinations) {
+                          const std::vector<std::size_t> &to_all_destinations,
+                          std::optional<std::uint32_t> ipfix_sequence_end) {
   if (packets.empty()) {
     return;
   }
@@ -388,7 +392,23 @@ ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
     const bool to_all =
       std::find (to_all_destinations.begin(), to_all_destinations.end(), i) !=
       to_all_destinations.end();
-    destinations_.send_packet (packets[i], load_balance_ && !to_all);
+    if (!ipfix_sequence_end) {
+      destinations_.send_packet (packets[i], load_balance_ && !to_all);
+      continue;
+    }
+    // The exporter numbers one stream: the difference to the next Sequence
+    // Number is the number of Data Records of this message.
+    const auto sequence_of = [&packets] (std::size_t n) {
+      std::uint32_t value = 0;
+      for (std::size_t byte = 0; byte < 4; ++byte) {
+        value = (value << 8) | packets[n].at (8 + byte);
+      }
+      return value;
+    };
+    const std::uint32_t next =
+      i + 1 < packets.size() ? sequence_of (i + 1) : *ipfix_sequence_end;
+    destinations_.send_ipfix (packets[i], next - sequence_of (i),
+                              load_balance_ && !to_all);
   }
   if (!export_out_.empty()) {
     write_framed_packets (export_out_, packets, /*append=*/true);
