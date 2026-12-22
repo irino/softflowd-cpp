@@ -68,7 +68,13 @@ time_field_pair (IpfixTimeFormat format) {
  */
 static void
 put_interface_name (ByteWriter &writer, const std::string &name, std::size_t length) {
-  const std::size_t n = std::min (name.size(), length - 1);
+  std::size_t n = std::min (name.size(), length - 1);
+  // RFC 7011 section 6.1.6 forbids ill-formed UTF-8: do not cut a character,
+  // that is, do not stop before a continuation byte.
+  while (n > 0 && n < name.size() &&
+         (static_cast<std::uint8_t> (name[n]) & 0xc0) == 0x80) {
+    --n;
+  }
   for (std::size_t i = 0; i < length; ++i) {
     writer.put_u8 (i < n ? static_cast<std::uint8_t> (name[i]) : 0);
   }
