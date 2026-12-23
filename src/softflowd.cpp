@@ -22,6 +22,7 @@
 #include "softflowd_cpp/packet.hpp"
 #include "softflowd_cpp/run.hpp"
 
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -76,6 +77,9 @@ main (int argc, char **argv) {
   // systemd). This has no effect on interactive/TTY use, where stdout is
   // already line-buffered by default.
   std::setvbuf (stdout, nullptr, _IOLBF, 0);
+  // A collector that closes a TCP connection must not end the process: the
+  // send fails instead, and the records are counted as dropped.
+  signal (SIGPIPE, SIG_IGN);
 
   DaemonConfig config = parse_command_line (argc, argv);
 
