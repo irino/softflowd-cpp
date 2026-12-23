@@ -94,8 +94,10 @@ PsampExporter::build_packets (
   message.put_u64 (sample.sequence_id);
   const auto us = std::chrono::duration_cast<std::chrono::microseconds> (
     sample.observed_at.time_since_epoch());
-  message.put_u64 (unix_us_to_ntp64 (
-    static_cast<std::uint64_t> (std::max<std::int64_t> (0, us.count()))));
+  // RFC 7011 section 6.1.9: observationTimeMicroseconds.
+  message.put_u64 (unix_us_to_ntp64 (static_cast<std::uint64_t> (
+                     std::max<std::int64_t> (0, us.count()))) &
+                   ~std::uint64_t{0x7ff});
   message.put_u16 (static_cast<std::uint16_t> (copy_size));
   message.put_bytes (sample.frame.first (copy_size));
   for (std::size_t i = message.size(); i < max_l4_payload_size_; ++i) {

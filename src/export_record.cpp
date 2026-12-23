@@ -53,6 +53,12 @@ write_time_values (ByteWriter &writer, IpfixTimeFormat format, TimePoint boot_ti
       writer.put_u64 (end_ms);
       break;
     case IpfixTimeFormat::Microseconds:
+      // RFC 7011 section 6.1.9: the low 11 bits of the fraction are zero.
+      writer.put_u64 (unix_us_to_ntp64 (epoch_us (now, wall_now, first)) &
+                      ~std::uint64_t{0x7ff});
+      writer.put_u64 (unix_us_to_ntp64 (epoch_us (now, wall_now, last)) &
+                      ~std::uint64_t{0x7ff});
+      break;
     case IpfixTimeFormat::Nanoseconds:
       writer.put_u64 (unix_us_to_ntp64 (epoch_us (now, wall_now, first)));
       writer.put_u64 (unix_us_to_ntp64 (epoch_us (now, wall_now, last)));
