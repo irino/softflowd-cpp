@@ -134,7 +134,7 @@ public:
      * @param packet The serialized packet.
      * @throw ExportError when it cannot be sent.
      */
-  void
+  bool
   send_packet (const std::vector<std::uint8_t> &packet) const;
 
   /**
@@ -200,7 +200,7 @@ public:
      * @param packet The serialized packet.
      * @param load_balance Send it to the next destination only (-l).
      */
-  void
+  std::size_t
   send_packet (const std::vector<std::uint8_t> &packet, bool load_balance);
 
   /**
@@ -213,7 +213,7 @@ public:
      * @param data_records The number of Data Records in the message.
      * @param load_balance Send it to the next destination only (-l).
      */
-  void
+  std::size_t
   send_ipfix (std::vector<std::uint8_t> packet, std::uint32_t data_records,
               bool load_balance);
 

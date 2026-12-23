@@ -172,18 +172,17 @@ ExportDestination::operator= (ExportDestination &&other) noexcept {
   return *this;
 }
 
-void
+bool
 ExportDestination::send_packet (const std::vector<std::uint8_t> &packet) const {
   if (fd_ < 0) {
-    return;
+    return false;
   }
   if (!stream_oriented_) {
     // A single UDP datagram send either succeeds atomically or fails;
     // there is no partial-send loop to write here the way there is
     // below for tcp/sctp (or for the control socket's
     // read_line()/write_line() in softflowctl.cpp).
-    static_cast<void> (send (fd_, packet.data(), packet.size(), 0));
-    return;
+    return send (fd_, packet.data(), packet.size(), 0) >= 0;
   }
   // tcp/sctp are stream-oriented: a single send() is not guaranteed to
   // consume the entire buffer, so this loops until it has, the same
@@ -196,10 +195,11 @@ ExportDestination::send_packet (const std::vector<std::uint8_t> &packet) const {
       if (errno == EINTR) {
         continue;
       }
-      break;  // give up silently; a dead collector shouldn't crash the daemon
+      return false;  // a dead collector shouldn't crash the daemon
     }
     offset += static_cast<std::size_t> (n);
   }
+  return true;
 }
 
 void
@@ -208,34 +208,39 @@ ExportDestinationSet::add (ExportDestination destination) {
   ipfix_data_records_.push_back (0);
 }
 
-void
+std::size_t
 ExportDestinationSet::send_packet (const std::vector<std::uint8_t> &packet,
                                    bool load_balance) {
   if (destinations_.empty()) {
-    return;
+    return 0;
   }
+  std::size_t failed = 0;
   if (load_balance) {
     // Original: -l. Successive *export packets* (not individual flow
     // records within a packet) rotate through the configured
     // destinations.
-    destinations_[sent_ % destinations_.size()].send_packet (packet);
+    failed += destinations_[sent_ % destinations_.size()].send_packet (packet)
+                ? 0u
+                : 1u;
   } else {
     for (const auto &destination : destinations_) {
-      destination.send_packet (packet);
+      failed += destination.send_packet (packet) ? 0u : 1u;
     }
   }
   // Original: send_multi_destinations() counts every packet, so a packet
   // that went to all destinations also advances the rotation.
   ++sent_;
+  return failed;
 }
 
-void
+std::size_t
 ExportDestinationSet::send_ipfix (std::vector<std::uint8_t> packet,
                                   std::uint32_t data_records,
                                   bool load_balance) {
   if (destinations_.empty()) {
-    return;
+    return 0;
   }
+  std::size_t failed = 0;
   const std::size_t next = sent_ % destinations_.size();
   for (std::size_t i = 0; i < destinations_.size(); ++i) {
     if (load_balance && i != next) {
@@ -246,10 +251,11 @@ ExportDestinationSet::send_ipfix (std::vector<std::uint8_t> packet,
       packet.at (8 + byte) = static_cast<std::uint8_t> (
         ipfix_data_records_[i] >> (8 * (3 - byte)));
     }
-    destinations_[i].send_packet (packet);
+    failed += destinations_[i].send_packet (packet) ? 0u : 1u;
     ipfix_data_records_[i] += data_records;
   }
   ++sent_;
+  return failed;
 }
 
 }  // namespace softflowd_cpp

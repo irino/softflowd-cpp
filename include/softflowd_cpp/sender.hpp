@@ -284,7 +284,7 @@ public:
   export_psamp (const softflowd_cpp::PsampSample &sample, bool adjust_time);
 
 private:
-  void
+  std::uint64_t
   dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
             const std::vector<std::size_t> &to_all_destinations = {},
             std::optional<std::uint32_t> ipfix_sequence_end = std::nullopt);

@@ -319,10 +319,13 @@ ExportPipeline::export_now (const std::vector<softflowd_cpp::ExportRecord> &reco
     case ExportFormat::None:
       break;
   }
-  dispatch (packets, template_only,
-            format_ == ExportFormat::Ipfix
-              ? std::optional<std::uint32_t> (ipfix_->sequence())
-              : std::nullopt);
+  // RFC 7011 section 10.4: account for the records that a destination did not
+  // get.
+  const std::uint64_t dropped =
+    dispatch (packets, template_only,
+              format_ == ExportFormat::Ipfix
+                ? std::optional<std::uint32_t> (ipfix_->sequence())
+                : std::nullopt);
   // Original: NetFlow v1/v5/v9 and IPFIX (non-biflow) each split a
   // single (bidirectional) internal flow into up to two exported
   // records -- one per direction that actually carried traffic
@@ -341,10 +344,6 @@ ExportPipeline::export_now (const std::vector<softflowd_cpp::ExportRecord> &reco
                       : (r.flow.packets[0] > 0 ? 1u : 0u) +
                           (r.flow.packets[1] > 0 ? 1u : 0u);
   }
-  // No per-record encoding failures are currently detectable, and
-  // send_packet() doesn't report per-destination failures -- so
-  // failures is always 0 for now.
-  //
   // Original: compat/netflow5.c's send_netflow_v5_v1() (used for both -v1
   // and -v5) increments *both* `flows_exported` and `records_sent`
   // via the *same* per-record `j++` -- i.e. for those two formats,
@@ -365,7 +364,7 @@ ExportPipeline::export_now (const std::vector<softflowd_cpp::ExportRecord> &reco
     format_ == ExportFormat::Netflow1 || format_ == ExportFormat::Netflow5;
   const std::uint64_t flow_count =
     flows_equals_records ? record_count : records.size();
-  return ExportOutcome{flow_count, record_count, packets.size(), 0};
+  return ExportOutcome{flow_count, record_count, packets.size(), dropped};
 }
 
 void
@@ -380,20 +379,31 @@ ExportPipeline::export_psamp (const softflowd_cpp::PsampSample &sample, bool adj
   dispatch (packets, template_only, psamp_->sequence());
 }
 
-void
+std::uint64_t
 ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
                           const std::vector<std::size_t> &to_all_destinations,
                           std::optional<std::uint32_t> ipfix_sequence_end) {
   if (packets.empty()) {
-    return;
+    return 0;
   }
+  // The flow records of a NetFlow packet: the count of its header, without the
+  // six records of the templates and the options of NetFlow v9.
+  const auto records_of = [] (const std::vector<std::uint8_t> &packet) {
+    std::uint64_t count = (std::uint64_t{packet.at (2)} << 8) | packet.at (3);
+    if (packet.at (1) == 9 && packet.at (20) == 0 && packet.at (21) == 0) {
+      count -= std::min<std::uint64_t> (count, 6);
+    }
+    return count;
+  };
+  std::uint64_t dropped = 0;
   for (std::size_t i = 0; i < packets.size(); ++i) {
     // A template-only packet goes to every destination even with -l.
     const bool to_all =
       std::find (to_all_destinations.begin(), to_all_destinations.end(), i) !=
       to_all_destinations.end();
     if (!ipfix_sequence_end) {
-      destinations_.send_packet (packets[i], load_balance_ && !to_all);
+      dropped += records_of (packets[i]) *
+                 destinations_.send_packet (packets[i], load_balance_ && !to_all);
       continue;
     }
     // The exporter numbers one stream: the difference to the next Sequence
@@ -407,12 +417,17 @@ ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
     };
     const std::uint32_t next =
       i + 1 < packets.size() ? sequence_of (i + 1) : *ipfix_sequence_end;
-    destinations_.send_ipfix (packets[i], next - sequence_of (i),
-                              load_balance_ && !to_all);
+    // The Options Data Record that comes with the templates is not a flow.
+    const std::uint32_t data_records = next - sequence_of (i);
+    const bool templates = packets[i].at (16) == 0 && packets[i].at (17) == 2;
+    dropped += (data_records - (templates && data_records > 0 ? 1u : 0u)) *
+               destinations_.send_ipfix (packets[i], data_records,
+                                         load_balance_ && !to_all);
   }
   if (!export_out_.empty()) {
     write_framed_packets (export_out_, packets, /*append=*/true);
   }
+  return dropped;
 }
 
 }  // namespace softflowd_cpp
