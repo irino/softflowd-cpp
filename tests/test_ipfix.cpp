@@ -149,10 +149,30 @@ test_max_l4_payload_size_changes_the_size_of_the_messages () {
       }
     }
   }
-  assert (largest_small > 900 && largest_small <= kIpfixMinL4PayloadSize);
+  assert (largest_small > 400 && largest_small <= kIpfixMinL4PayloadSize);
   assert (largest_default > kIpfixMinL4PayloadSize);
   assert (largest_big > kIpfixMaxL4PayloadSize);
   assert (count_small > count_big);
+}
+
+void
+test_templates_are_split_at_the_smallest_payload_size () {
+  const auto boot = Clock::now();
+  const auto record = make_record (boot, 1, false);
+  IpfixExporter exporter (0, 10, IpfixTimeFormat::SysUpTime, true, boot);
+  exporter.set_max_l4_payload_size (kIpfixMinL4PayloadSize);
+  const auto packets = exporter.build_packets (
+    std::span<const ExportRecord> (&record, 1), boot + 2s,
+    std::chrono::system_clock::time_point (1700000000s));
+  assert (packets.size() == 2);
+  std::size_t templates = 0;
+  for (const auto &pkt : packets) {
+    assert (pkt.size() <= kIpfixMinL4PayloadSize);
+    for (std::size_t pos = 16; pos + 4 <= pkt.size(); pos += read_u16 (pkt, pos + 2))
+      templates += read_u16 (pkt, pos) < 4 ? 1u : 0u;
+  }
+  // Four Template Sets and one Options Template Set.
+  assert (templates == 5);
 }
 
 void test_exporter_address_is_reported_in_the_options_record() {
@@ -561,6 +581,7 @@ int main() {
     test_vlan_and_ether_fields_follow_the_tracking_level();
     test_packet_size_includes_header_and_reserves_two_records();
     test_max_l4_payload_size_changes_the_size_of_the_messages();
+    test_templates_are_split_at_the_smallest_payload_size();
     std::puts("all ipfix tests passed");
     return 0;
 }

@@ -386,12 +386,28 @@ ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
   if (packets.empty()) {
     return 0;
   }
+  // The Sets of a message whose ID is from first_id to below the flow
+  // templates (1024). The exporter puts one record in each of them.
+  const auto sets_of = [] (const std::vector<std::uint8_t> &packet,
+                           std::size_t header, unsigned first_id) {
+    std::uint64_t count = 0;
+    for (std::size_t pos = header; pos + 4 <= packet.size();) {
+      const unsigned id = static_cast<unsigned> (packet[pos] << 8 | packet[pos + 1]);
+      const auto len = static_cast<std::size_t> (packet[pos + 2] << 8 | packet[pos + 3]);
+      if (len < 4) {
+        break;
+      }
+      count += id >= first_id && id < kIpfixTemplateIdV4 ? 1 : 0;
+      pos += len;
+    }
+    return count;
+  };
   // The flow records of a NetFlow packet: the count of its header, without the
-  // six records of the templates and the options of NetFlow v9.
-  const auto records_of = [] (const std::vector<std::uint8_t> &packet) {
+  // records of the templates and the options of NetFlow v9.
+  const auto records_of = [&sets_of] (const std::vector<std::uint8_t> &packet) {
     std::uint64_t count = (std::uint64_t{packet.at (2)} << 8) | packet.at (3);
-    if (packet.at (1) == 9 && packet.at (20) == 0 && packet.at (21) == 0) {
-      count -= std::min<std::uint64_t> (count, 6);
+    if (packet.at (1) == 9) {
+      count -= std::min<std::uint64_t> (count, sets_of (packet, 20, 0));
     }
     return count;
   };
@@ -419,8 +435,9 @@ ExportPipeline::dispatch (const std::vector<std::vector<std::uint8_t>> &packets,
       i + 1 < packets.size() ? sequence_of (i + 1) : *ipfix_sequence_end;
     // The Options Data Record that comes with the templates is not a flow.
     const std::uint32_t data_records = next - sequence_of (i);
-    const bool templates = packets[i].at (16) == 0 && packets[i].at (17) == 2;
-    dropped += (data_records - (templates && data_records > 0 ? 1u : 0u)) *
+    const std::uint64_t option_records = sets_of (packets[i], 16, 256);
+    dropped += (data_records -
+                std::min<std::uint64_t> (data_records, option_records)) *
                destinations_.send_ipfix (packets[i], data_records,
                                          load_balance_ && !to_all);
   }

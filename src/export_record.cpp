@@ -694,6 +694,8 @@ IpfixExporter::build_packets (
   const auto pack_interleaved = [&] (auto &all, auto is_v6_of, auto is_icmp_of,
                                      auto record_size_of, auto reserve_of,
                                      auto write_dispatch) {
+    // Room in a message; a multiple of 4 so that Set padding always fits.
+    const std::size_t capacity = max_l4_payload_size_ & ~std::size_t{3};
     std::size_t idx = 0;
     while (idx < all.size()) {
       ByteWriter body;
@@ -702,34 +704,59 @@ IpfixExporter::build_packets (
       const std::size_t header_len = header_size();
 
       const bool send_template = (packets_since_template_ == 0);
-      // The records before the Data Records of this message: four Template
-      // Records, one Options Template Record and one Options Data Record.
-      std::uint16_t header_records = send_template ? 6 : 0;
-      // The Options Data Record is a Data Record of IPFIX too.
-      std::uint32_t option_data_records = send_template ? 1 : 0;
-      if (send_template) {
-        write_template_set (body);
-        write_options_set (body);
+      // Records of this message other than flow records: all of them, and the
+      // Options Data Records among them, which are Data Records of IPFIX too.
+      std::uint16_t header_records = 0;
+      std::uint32_t option_data_records = 0;
+      // Ends a message that holds only Template and Options Sets. The count of
+      // NetFlow v9 is that of all records and its sequence number counts
+      // packets; the sequence number of IPFIX is the number of Data Records
+      // sent before this message.
+      const auto push_template_packet = [&] () {
+        ByteWriter packet;
+        write_header (packet,
+                      version_ == MessageVersion::Ipfix
+                        ? static_cast<std::uint16_t> (header_len + body.size())
+                        : header_records,
+                      now, wall_now);
+        if (version_ == MessageVersion::NetFlow9) {
+          ++v9_sequence_;
+        }
+        packet.put_bytes (body.bytes());
         if (template_only_packets != nullptr) {
-          // The count of NetFlow v9 is that of all records and its sequence
-          // number counts packets; the sequence number of IPFIX is the
-          // number of Data Records sent before this message.
-          ByteWriter packet;
-          write_header (packet,
-                        version_ == MessageVersion::Ipfix
-                          ? static_cast<std::uint16_t> (header_len + body.size())
-                          : header_records,
-                        now, wall_now);
-          if (version_ == MessageVersion::NetFlow9) {
-            ++v9_sequence_;
-          }
-          packet.put_bytes (body.bytes());
           template_only_packets->push_back (packets.size());
-          packets.push_back (packet.take());
-          body = ByteWriter{};
-          sequence_ += option_data_records;
-          option_data_records = 0;
-          header_records = 0;
+        }
+        packets.push_back (packet.take());
+        body = ByteWriter{};
+        sequence_ += option_data_records;
+        option_data_records = 0;
+        header_records = 0;
+      };
+      if (send_template) {
+        // The templates may not fit in one message: build them aside, then
+        // copy them Set by Set, ending a message whenever the next Set does
+        // not fit (RFC 7011 section 10.3.3). Each of these Sets holds one
+        // record.
+        ByteWriter sets;
+        write_template_set (sets);
+        write_options_set (sets);
+        const std::span<const std::uint8_t> bytes (sets.bytes());
+        for (std::size_t pos = 0; pos < bytes.size();) {
+          const auto set_id = static_cast<std::uint16_t> (bytes[pos] << 8 | bytes[pos + 1]);
+          const auto set_len = static_cast<std::size_t> (bytes[pos + 2] << 8 | bytes[pos + 3]);
+          if (header_records > 0 && header_len + body.size() + set_len > capacity) {
+            push_template_packet();
+          }
+          body.put_bytes (bytes.subspan (pos, set_len));
+          ++header_records;
+          // A Set ID from 256 is a Data Set: the Options Data Record.
+          if (set_id >= 256) {
+            ++option_data_records;
+          }
+          pos += set_len;
+        }
+        if (template_only_packets != nullptr) {
+          push_template_packet();
         }
       }
 
@@ -748,7 +775,7 @@ IpfixExporter::build_packets (
           if (set_open) {
             finish_set (body, set_header_pos, header_len);  // pads to 4 bytes; see finish_set()
           }
-          if (header_len + body.size() + 4 > max_l4_payload_size_) {
+          if (header_len + body.size() + 4 > capacity) {
             set_open = false;
             break;  // this packet is full; resume at `idx` next packet
           }
@@ -768,7 +795,7 @@ IpfixExporter::build_packets (
         const std::size_t reserve = reserve_of (r);
         if (reserve != 0 &&
             header_len + body.size() + rec_size * reserve >
-              max_l4_payload_size_) {
+              capacity) {
           // Doesn't fit. Roll back to the last point after which
           // nothing more was successfully written: if that's
           // the Set header itself (no record has fit in this

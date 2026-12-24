@@ -57,12 +57,12 @@ inline constexpr std::uint32_t kIpfixTemplateResendInterval = 16;
  */
 inline constexpr std::size_t kIpfixMaxL4PayloadSize = 1428;
 /**
- * @brief The smallest value of --max-l4-payload-size: the templates, the option
- * record and a flow record of the largest template must fit in a message.
+ * @brief The smallest value of --max-l4-payload-size (RFC 7011 section
+ * 10.3.3). Templates that do not fit in one message are sent in several.
  *
  * @original IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE.
  */
-inline constexpr std::size_t kIpfixMinL4PayloadSize = 1024;
+inline constexpr std::size_t kIpfixMinL4PayloadSize = 512;
 /**
  * @brief The largest value of --max-l4-payload-size: the largest UDP payload over IPv4.
  *
