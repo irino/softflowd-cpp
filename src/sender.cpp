@@ -4,6 +4,7 @@
  *
  * Split from softflowd.cpp. See sender.hpp.
  */
+#include "softflowd_cpp/log.hpp"
 #include "softflowd_cpp/netsock.hpp"
 #include "softflowd_cpp/sender.hpp"
 
@@ -145,6 +146,17 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       }
       if (config.max_l4_payload_size != 0) {
         ipfix_->set_max_l4_payload_size (config.max_l4_payload_size);
+      }
+      // RFC 7011 section 10.3.3: over UDP, an unknown path MTU calls for
+      // messages of at most 512 octets. Warn only about a size that was asked for.
+      if (format_ == ExportFormat::Ipfix &&
+          config.transport == TransportProtocol::Udp &&
+          config.max_l4_payload_size > softflowd_cpp::kIpfixMinL4PayloadSize) {
+        logit (LOG_WARNING,
+               "Maximum L4 payload size %zu exceeds %zu octets: make sure that "
+               "IPFIX messages fit in the path MTU (RFC 7011)",
+               config.max_l4_payload_size,
+               softflowd_cpp::kIpfixMinL4PayloadSize);
       }
       // Original: option.interfaceName is the file of -r, or the interface of -i.
       ipfix_->set_interface_name (!config.pcap_file.empty() ? config.pcap_file
