@@ -62,7 +62,11 @@ PsampExporter::build_packets (
   const std::size_t frame_section_size = psamp_frame_section_size (max_l4_payload_size_);
   const auto kFields = psamp_fields (frame_section_size);
 
-  if (messages_until_template_ <= 0) {
+  const bool expired =
+    template_refresh_time_.count() != 0 &&
+    std::chrono::steady_clock::now() - template_sent_ >= template_refresh_time_;
+  if (messages_until_template_ <= 0 || expired) {
+    template_sent_ = std::chrono::steady_clock::now();
     ByteWriter body;
     body.put_u16 (kIpfixTemplateSetId);
     body.put_u16 (static_cast<std::uint16_t> (
@@ -81,7 +85,7 @@ PsampExporter::build_packets (
       template_only_packets->push_back (packets.size());
     }
     packets.push_back (message.take());
-    messages_until_template_ = static_cast<int> (kPsampTemplateResendInterval);
+    messages_until_template_ = template_refresh_packets_;
   }
 
   // The data message always has the size of a full export packet: the

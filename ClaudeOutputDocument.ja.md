@@ -250,6 +250,8 @@ softflowd+ -i eth0 -p /var/run/sfd.pid.eth0 -c /var/run/sfd.ctl.eth0
 | `-l` | 複数`-n`宛先へのロードバランス送信(パケット単位のラウンドロビン) |
 | `-L hoplimit` | 送信パケットのTTL/ホップリミット |
 | `--max-l4-payload-size bytes` | IPFIX・NetFlow v9・PSAMPパケットの最大サイズ(512〜65507、既定1428。IPFIX/UDPで512超を指定すると警告) |
+| `--template-refresh-packets packets` | この数のデータパケットごとにTemplateを再送(既定16) |
+| `--template-refresh-seconds seconds` | この秒数の経過後、データ送信時にTemplateを再送(既定0=無効) |
 | `-e exporter_ip_address` | 送信元アドレス |
 | `-S send_interface_name` | 送信インターフェース(`SO_BINDTODEVICE`) |
 | `-p pidfile` / `-c ctlsock` | pidファイル/制御ソケットのパス |

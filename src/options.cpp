@@ -693,6 +693,12 @@ print_usage () {
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
     "                          from 512 to 65507 (default: 1428)\n"
+    "  --template-refresh-packets packets\n"
+    "                          Send templates again after this many data packets\n"
+    "                          (default: 16)\n"
+    "  --template-refresh-seconds seconds\n"
+    "                          Send templates again with data after this time\n"
+    "                          (default: 0, disabled)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -752,6 +758,8 @@ parse_command_line (int argc, char **argv) {
     kOptExpirySecondGranularity,
     kOptNoExpirySecondGranularity,
     kOptMaxL4PayloadSize,
+    kOptTemplateRefreshPackets,
+    kOptTemplateRefreshSeconds,
   };
   static const struct option long_options[] = {
     {"track-ipv6", no_argument, nullptr, '6'},
@@ -771,6 +779,10 @@ parse_command_line (int argc, char **argv) {
     {"direction-mac", required_argument, nullptr, 'H'},
     {"interface", required_argument, nullptr, 'i'},
     {"max-l4-payload-size", required_argument, nullptr, kOptMaxL4PayloadSize},
+    {"template-refresh-packets", required_argument, nullptr,
+     kOptTemplateRefreshPackets},
+    {"template-refresh-seconds", required_argument, nullptr,
+     kOptTemplateRefreshSeconds},
     {"reinit-interval", required_argument, nullptr, 'I'},
     {"load-balance", no_argument, nullptr, 'l'},
     {"hoplimit", required_argument, nullptr, 'L'},
@@ -1054,6 +1066,22 @@ parse_command_line (int argc, char **argv) {
             die_usage ("Invalid maximum L4 payload size\n\n");
           }
           config.max_l4_payload_size = static_cast<std::size_t> (max_l4_payload_size);
+          break;
+        }
+        case kOptTemplateRefreshPackets: {
+          long long packets = 0;
+          if (!parse_int_arg (optarg, false, 1, INT_MAX, packets)) {
+            die_usage ("Invalid template refresh packets\n\n");
+          }
+          config.template_refresh_packets = static_cast<std::uint32_t> (packets);
+          break;
+        }
+        case kOptTemplateRefreshSeconds: {
+          long long seconds = 0;
+          if (!parse_int_arg (optarg, false, 0, INT_MAX, seconds)) {
+            die_usage ("Invalid template refresh seconds\n\n");
+          }
+          config.template_refresh_seconds = static_cast<std::uint32_t> (seconds);
           break;
         }
         case 'I': {

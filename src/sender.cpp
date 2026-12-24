@@ -147,6 +147,8 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       if (config.max_l4_payload_size != 0) {
         ipfix_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
+      ipfix_->set_template_refresh (config.template_refresh_packets,
+                                    config.template_refresh_seconds);
       // RFC 7011 section 10.3.3: over UDP, an unknown path MTU calls for
       // messages of at most 512 octets. Warn only about a size that was asked for.
       if (format_ == ExportFormat::Ipfix &&
@@ -171,6 +173,8 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       if (config.max_l4_payload_size != 0) {
         psamp_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
+      psamp_->set_template_refresh (config.template_refresh_packets,
+                                    config.template_refresh_seconds);
       break;
     case ExportFormat::Ntopng:  // set up above
     case ExportFormat::None:

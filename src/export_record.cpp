@@ -697,13 +697,19 @@ IpfixExporter::build_packets (
     // Room in a message; a multiple of 4 so that Set padding always fits.
     const std::size_t capacity = max_l4_payload_size_ & ~std::size_t{3};
     std::size_t idx = 0;
+    // Set when the templates left no room for a record: send it first.
+    bool skip_template = false;
     while (idx < all.size()) {
       ByteWriter body;
       std::uint32_t data_records_in_packet = 0;
       // The packet buffer of the original holds the header too.
       const std::size_t header_len = header_size();
 
-      const bool send_template = (packets_since_template_ == 0);
+      const bool expired =
+        template_refresh_time_.count() != 0 &&
+        std::chrono::steady_clock::now() - template_sent_ >= template_refresh_time_;
+      const bool send_template =
+        !skip_template && (packets_since_template_ == 0 || expired);
       // Records of this message other than flow records: all of them, and the
       // Options Data Records among them, which are Data Records of IPFIX too.
       std::uint16_t header_records = 0;
@@ -733,6 +739,7 @@ IpfixExporter::build_packets (
         header_records = 0;
       };
       if (send_template) {
+        template_sent_ = std::chrono::steady_clock::now();
         // The templates may not fit in one message: build them aside, then
         // copy them Set by Set, ending a message whenever the next Set does
         // not fit (RFC 7011 section 10.3.3). Each of these Sets holds one
@@ -835,8 +842,9 @@ IpfixExporter::build_packets (
       packet.put_bytes (body.bytes());
       packets.push_back (packet.take());
 
+      skip_template = send_template && data_records_in_packet == 0;
       packets_since_template_ = send_template ? 1 : packets_since_template_ + 1;
-      if (packets_since_template_ >= kIpfixTemplateResendInterval) {
+      if (packets_since_template_ >= template_refresh_packets_) {
         packets_since_template_ = 0;
       }
     }
