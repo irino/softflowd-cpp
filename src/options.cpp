@@ -30,6 +30,7 @@
 #include <limits>
 #include <string_view>
 
+#include <arpa/inet.h>
 #include <getopt.h>
 #include <netdb.h>
 #include <strings.h>
@@ -405,15 +406,39 @@ parse_time_format (const char *s) {
   return std::nullopt;
 }
 
+/** Port of a -n destination without one: IPFIX (RFC 7011 section 10.1). */
+constexpr const char *kDefaultDestinationPort = "4739";
+
 /**
- * @brief Reads the argument of -n: destinations of the form host:port, separated by commas.
+ * @brief Whether a -n destination has no port.
+ *
+ * @param s "host", "[v6addr]" or a bare numeric IPv6 address.  An argument with
+ *          a port, such as "fe80::1:2055", gives false.
+ * @return true without a port.
+ */
+bool
+port_is_omitted (const std::string &s) {
+  const auto colon = s.rfind (':');
+  if (colon == std::string::npos) {
+    return true;
+  }
+  if (s.front() == '[') {
+    return s.back() == ']';
+  }
+  in6_addr addr{};
+  return inet_pton (AF_INET6, s.substr (0, colon).c_str(), &addr) != 1 &&
+         inet_pton (AF_INET6, s.c_str(), &addr) == 1;
+}
+
+/**
+ * @brief Reads the argument of -n: destinations of the form host[:port], separated by commas.
  *
  * It prints the usage and exits for a bad argument, and exits with 1 for a destination that cannot be resolved.
  *
  * @param spec The argument.
  * @return The (host, port) pairs, without the brackets of an IPv6 host.
  *
- * @original parse_hostport () and parse_hostports (). -n host:port[,host:port...].
+ * @original parse_hostport () and parse_hostports (). -n host[:port][,host[:port]...].
  * A numeric IPv6 address is bracketed (e.g. "[::1]:4432") so that its colons
  * are not taken for the port separator. Each destination is resolved here, as
  * the original does, so that one that cannot be is reported when softflowd
@@ -430,15 +455,19 @@ parse_destinations (const std::string &spec) {
     const std::string token =
       spec.substr (pos, comma == std::string::npos ? std::string::npos
                                                    : comma - pos);
-    const auto colon = token.rfind (':');
-    // Original: only a missing or an empty port, or an empty argument, is
-    // "Invalid -n argument."; an empty host is one that cannot be resolved.
-    if (colon == std::string::npos || colon + 1 == token.size() ||
-        token.empty()) {
+    // Original: only an empty port or an empty argument is "Invalid -n
+    // argument."; an empty host is one that cannot be resolved.
+    if (token.empty()) {
+      die_usage ("Invalid -n argument.\n");
+    }
+    const bool omitted = port_is_omitted (token);
+    const auto colon = omitted ? std::string::npos : token.rfind (':');
+    if (!omitted && colon + 1 == token.size()) {
       die_usage ("Invalid -n argument.\n");
     }
     std::string host = token.substr (0, colon);
-    const std::string port = token.substr (colon + 1);
+    const std::string port =
+      omitted ? kDefaultDestinationPort : token.substr (colon + 1);
     // Original: a numeric port above 65535 is refused (getaddrinfo () would
     // cut it to 16 bits).
     if (port.front() >= '0' && port.front() <= '9') {
@@ -600,9 +629,9 @@ print_usage () {
     "  -m, --max-flows max_flows\n"
     "                          Specify maximum number of flows to track (1 "
     "or more, default %d)\n"
-    "  -n, --netflow-dest host:port\n"
+    "  -n, --netflow-dest host[:port]\n"
     "                          Send Cisco NetFlow(tm)-compatible packets to "
-    "host:port\n"
+    "host[:port]\n"
     "  -p, --pidfile pidfile   Record pid in specified file\n"
     "                          (default: %s)\n"
     "  -c, --control-socket socketfile\n"

@@ -280,7 +280,7 @@ Options implemented with the same meaning and syntax as the original:
 |---|---|
 | `-i [if_ndx:]interface` | Interface to capture live from |
 | `-r pcap_file` | Read from a pcap file instead (doesn't fork; prints statistics on exit) |
-| `-n host:port[,host:port...]` | Real UDP export destination(s) for NetFlow/IPFIX/PSAMP |
+| `-n host[:port][,host[:port]...]` | Real UDP export destination(s) for NetFlow/IPFIX/PSAMP |
 | `-N` | Don't set promiscuous mode |
 | `-l` | Load-balance across multiple `-n` destinations (round-robin per packet) |
 | `-L hoplimit` | TTL/hop limit on exported packets |

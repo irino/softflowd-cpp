@@ -245,7 +245,7 @@ softflowd+ -i eth0 -p /var/run/sfd.pid.eth0 -c /var/run/sfd.ctl.eth0
 |---|---|
 | `-i [if_ndx:]interface` | ライブキャプチャするインターフェース |
 | `-r pcap_file` | pcapファイルを読み込むモード(フォークしない、統計を表示して終了) |
-| `-n host:port[,host:port...]` | NetFlow/IPFIX/PSAMPの実際の送信先(UDP、複数指定可) |
+| `-n host[:port][,host[:port]...]` | NetFlow/IPFIX/PSAMPの実際の送信先(UDP、複数指定可) |
 | `-N` | プロミスキャスモードにしない |
 | `-l` | 複数`-n`宛先へのロードバランス送信(パケット単位のラウンドロビン) |
 | `-L hoplimit` | 送信パケットのTTL/ホップリミット |
