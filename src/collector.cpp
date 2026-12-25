@@ -369,6 +369,8 @@ std::vector<CollectorFlow>
 CollectorDecoder::feed (std::span<const std::uint8_t> data, const std::string &exporter) {
   notes_.clear();
   header_.reset();
+  records_ = 0;
+  records_unknown_ = false;
   if (data.size() < 16) {  // shorter than the header of any version
     notes_.push_back ("Short packet received: " + std::to_string (data.size()) + " < 16");
     return {};
@@ -574,6 +576,7 @@ CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Temp
         rec[i].value = body.subspan (off, std::min (flen, blen - off));
       off += flen;
     }
+    ++records_;
     if (is_options) {
       for (const RawField &field : rec)
         if (field.type == kTSystemInitMs && field.value.size() == 8)
@@ -702,10 +705,12 @@ CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::s
       decode_ipfix_templates (body, exporter, domain, sid == 3);
     } else if (sid >= 256) {
       const auto it = templates_.find ({10, exporter, domain, sid});
-      if (it == templates_.end())
+      if (it == templates_.end()) {
         notes_.push_back ("No template " + std::to_string (sid) + " (v.10, domain " + std::to_string (domain) + "): data set dropped");
-      else
+        records_unknown_ = true;
+      } else {
         decode_records (body, it->second, it->second.options, exporter, domain, tc, out);
+      }
     }
     off += slen;
   }

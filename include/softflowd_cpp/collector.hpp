@@ -98,6 +98,18 @@ public:
     return notes_;
   }
 
+  /** @brief The number of Data Records of the last datagram. */
+  std::uint32_t
+  records () const noexcept {
+    return records_;
+  }
+
+  /** @brief Whether a data set had no template, so that not all were counted. */
+  bool
+  records_unknown () const noexcept {
+    return records_unknown_;
+  }
+
   /**
    * @brief The version and the sequence number of the last datagram.
    * @return Empty when the last datagram was dropped.
@@ -155,6 +167,8 @@ private:
   static CollectorFlow
   flow_from_fields (const std::vector<RawField> &rec, const TimeContext &tc);
 
+  std::uint32_t records_{0};                                                 ///< Data Records of the last datagram.
+  bool records_unknown_{false};                                              ///< A data set had no template.
   std::map<TemplateKey, Template> templates_;                                ///< The templates that are known.
   std::map<std::pair<std::string, std::uint32_t>, std::uint64_t> sysinits_;  ///< systemInitTimeMilliseconds, by exporter and domain.
   std::vector<std::string> notes_;                                           ///< The notes of the last datagram.

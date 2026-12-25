@@ -24,7 +24,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <span>
 #include <string>
+#include <tuple>
 
 #include "softflowd_cpp/collector.hpp"
 
@@ -32,6 +35,67 @@ namespace {
 
 /// Set by the signal handlers: stop the loop.
 volatile std::sig_atomic_t g_stop_requested = 0;
+
+/** getopt_long() value of --log-sequence-gaps, which has no short option. */
+constexpr int kOptLogSequenceGaps = 256;
+
+/** Exporter, source port, observation domain and version of a sequence. */
+using SequenceKey = std::tuple<std::string, std::uint16_t, std::uint32_t, int>;
+
+/**
+ * @brief Report a gap in the sequence numbers (RFC 7011 section 9).
+ *
+ * IPFIX counts Data Records, NetFlow v5 counts flows and NetFlow v9 counts
+ * datagrams. Nothing is expected after an IPFIX message whose records could not
+ * all be counted.
+ *
+ * @param next The number expected next, for each source.
+ * @param decoder The decoder, after feed() of this datagram.
+ * @param data The datagram.
+ * @param exporter The exporter.
+ * @param port Its source port: each Transport Session has its own numbers.
+ * @original check_sequence().
+ */
+void
+check_sequence (std::map<SequenceKey, std::uint32_t> &next,
+                const softflowd_cpp::CollectorDecoder &decoder,
+                std::span<const std::uint8_t> data, const std::string &exporter,
+                std::uint16_t port) {
+  const auto &header = decoder.header();
+  if (!header || !header->seq) {
+    return;
+  }
+  const auto be = [&data] (std::size_t pos, std::size_t len) {
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < len; ++i) {
+      value = value << 8 | data[pos + i];
+    }
+    return value;
+  };
+  std::uint32_t domain = 0, step = 1;
+  if (header->version == 10) {
+    domain = be (12, 4);
+    step = decoder.records();
+  } else if (header->version == 9) {
+    domain = be (16, 4);
+  } else {
+    domain = be (20, 2);  // engine type and engine ID
+    step = be (2, 2);
+  }
+  const SequenceKey key{exporter, port, domain, header->version};
+  const auto it = next.find (key);
+  if (it != next.end() && it->second != *header->seq) {
+    std::fprintf (stderr,
+                  "%s Sequence gap (v.%d, %s port %u, domain %u): expected %u, got %u\n",
+                  softflowd_cpp::text_timestamp().c_str(), header->version,
+                  exporter.c_str(), port, domain, it->second, *header->seq);
+  }
+  if (header->version == 10 && decoder.records_unknown()) {
+    next.erase (key);
+    return;
+  }
+  next[key] = *header->seq + step;  // modulo 2^32
+}
 
 /**
  * @brief Print the command line usage.
@@ -49,6 +113,8 @@ usage (std::FILE *fp) {
               "  -6, --ipv6           listen on IPv6\n"
               "  -t, --text           print the text lines of collector.pl instead of CSV\n"
               "                       (errors go to standard error)\n"
+              "      --log-sequence-gaps  report gaps in the sequence numbers to standard\n"
+              "                       error\n"
               "  -h, --help           show this help message and exit\n",
               fp);
 }
@@ -95,9 +161,10 @@ main (int argc, char **argv) {
     {"ipv6", no_argument, nullptr, '6'},
     {"text", no_argument, nullptr, 't'},
     {"help", no_argument, nullptr, 'h'},
+    {"log-sequence-gaps", no_argument, nullptr, kOptLogSequenceGaps},
     {nullptr, 0, nullptr, 0}};
   std::string bind_arg, port = "2055";
-  bool ipv4 = false, ipv6 = false, text = false;
+  bool ipv4 = false, ipv6 = false, text = false, log_gaps = false;
   int c;
 
   while ((c = getopt_long (argc, argv, "p:b:46th", longopts, nullptr)) != -1) {
@@ -123,6 +190,9 @@ main (int argc, char **argv) {
         break;
       case 't':
         text = true;
+        break;
+      case kOptLogSequenceGaps:
+        log_gaps = true;
         break;
       case 'h':
         usage (stdout);
@@ -178,6 +248,7 @@ main (int argc, char **argv) {
 
   softflowd_cpp::CollectorDecoder decoder;
   static std::array<std::uint8_t, 65535> buf;
+  std::map<SequenceKey, std::uint32_t> next_sequence;
   if (!text) {
     std::puts (softflowd_cpp::kCollectorCsvHeader);
     std::fflush (stdout);
@@ -207,6 +278,13 @@ main (int argc, char **argv) {
       for (const softflowd_cpp::CollectorFlow &flow : decoder.feed (data, exporter)) {
         std::puts (softflowd_cpp::csv_row (flow).c_str());
       }
+    }
+    if (log_gaps) {
+      const std::uint16_t from_port =
+        from.ss_family == AF_INET6
+          ? reinterpret_cast<struct sockaddr_in6 *> (&from)->sin6_port
+          : reinterpret_cast<struct sockaddr_in *> (&from)->sin_port;
+      check_sequence (next_sequence, decoder, data, exporter, ntohs (from_port));
     }
     std::fflush (stdout);
   }
