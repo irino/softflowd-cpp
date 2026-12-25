@@ -287,7 +287,7 @@ Options implemented with the same meaning and syntax as the original:
 | `--max-l4-payload-size bytes` | Largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet, 512 to 65507 (default 1428); over 512 with IPFIX over UDP is warned about |
 | `--template-initial-count count` | Over UDP, send templates this many times before the first data (default 1) |
 | `--template-refresh-packets packets` | Send templates again after this many data packets (default 16) |
-| `--template-refresh-seconds seconds` | Send templates again with data after this time (default 0, disabled) |
+| `--template-refresh-seconds seconds` | Send templates again after this time; over UDP with a live capture also without data (default 600, 0 disables) |
 | `-e exporter_ip_address` | Source address for export packets |
 | `-S send_interface_name` | Outgoing interface (`SO_BINDTODEVICE`) |
 | `-p pidfile` / `-c ctlsock` | Pidfile / control socket paths |

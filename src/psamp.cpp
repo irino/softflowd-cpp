@@ -53,6 +53,39 @@ PsampExporter::write_header (
   writer.put_u32 (observation_domain_id_);
 }
 
+void
+PsampExporter::add_template (std::chrono::system_clock::time_point export_time,
+                             std::vector<std::vector<std::uint8_t>> &packets,
+                             std::vector<std::size_t> *template_only_packets) {
+  const auto kFields =
+    psamp_fields (psamp_frame_section_size (max_l4_payload_size_));
+  template_sent_ = std::chrono::steady_clock::now();
+  ByteWriter body;
+  body.put_u16 (kIpfixTemplateSetId);
+  body.put_u16 (static_cast<std::uint16_t> (
+    kSetHeaderSize + 4 + 4 * std::size (kFields)));
+  body.put_u16 (kPsampTemplateId);
+  body.put_u16 (static_cast<std::uint16_t> (std::size (kFields)));
+  for (const auto &f : kFields) {
+    body.put_u16 (f.id);
+    body.put_u16 (f.length);
+  }
+  ByteWriter message;
+  write_header (message, static_cast<std::uint16_t> (kHeaderSize + body.size()),
+                export_time);
+  message.put_bytes (body.bytes());
+  const std::uint32_t copies = initial_done_ ? 1 : template_initial_count_;
+  initial_done_ = true;
+  const auto template_message = message.take();
+  for (std::uint32_t copy = 0; copy < copies; ++copy) {
+    if (template_only_packets != nullptr) {
+      template_only_packets->push_back (packets.size());
+    }
+    packets.push_back (template_message);
+  }
+  messages_until_template_ = template_refresh_packets_;
+}
+
 std::vector<std::vector<std::uint8_t>>
 PsampExporter::build_packets (
   const PsampSample &sample, std::chrono::system_clock::time_point wall_now,
@@ -60,37 +93,12 @@ PsampExporter::build_packets (
   std::vector<std::vector<std::uint8_t>> packets;
   const auto export_time = adjust_time ? sample.observed_at : wall_now;
   const std::size_t frame_section_size = psamp_frame_section_size (max_l4_payload_size_);
-  const auto kFields = psamp_fields (frame_section_size);
 
   const bool expired =
     template_refresh_time_.count() != 0 &&
     std::chrono::steady_clock::now() - template_sent_ >= template_refresh_time_;
   if (messages_until_template_ <= 0 || expired) {
-    template_sent_ = std::chrono::steady_clock::now();
-    ByteWriter body;
-    body.put_u16 (kIpfixTemplateSetId);
-    body.put_u16 (static_cast<std::uint16_t> (
-      kSetHeaderSize + 4 + 4 * std::size (kFields)));
-    body.put_u16 (kPsampTemplateId);
-    body.put_u16 (static_cast<std::uint16_t> (std::size (kFields)));
-    for (const auto &f : kFields) {
-      body.put_u16 (f.id);
-      body.put_u16 (f.length);
-    }
-    ByteWriter message;
-    write_header (message, static_cast<std::uint16_t> (kHeaderSize + body.size()),
-                  export_time);
-    message.put_bytes (body.bytes());
-    const std::uint32_t copies = initial_done_ ? 1 : template_initial_count_;
-    initial_done_ = true;
-    const auto template_message = message.take();
-    for (std::uint32_t copy = 0; copy < copies; ++copy) {
-      if (template_only_packets != nullptr) {
-        template_only_packets->push_back (packets.size());
-      }
-      packets.push_back (template_message);
-    }
-    messages_until_template_ = template_refresh_packets_;
+    add_template (export_time, packets, template_only_packets);
   }
 
   // The data message always has the size of a full export packet: the

@@ -159,6 +159,17 @@ public:
   resend_template ();
 
   /**
+   * @brief Time until send_idle_templates() has something to do; nothing
+   * unless the export is over UDP and a template was sent.
+   */
+  std::optional<std::chrono::milliseconds>
+  template_wait ();
+
+  /** @brief Sends the templates alone when they are old enough. */
+  void
+  send_idle_templates ();
+
+  /**
    * @brief Sets the boot time of the exporters again (-I).
    *
    * @param now The new boot time on Clock.
@@ -310,6 +321,7 @@ private:
   std::thread worker_;
   softflowd_cpp::ExportDestinationSet destinations_;
   bool load_balance_ = false;
+  bool udp_ = false;  // templates are sent again while there is no data
   std::optional<softflowd_cpp::Netflow1Exporter> netflow1_;
   std::optional<softflowd_cpp::Netflow5Exporter> netflow5_;
   std::optional<softflowd_cpp::IpfixExporter> ipfix_;

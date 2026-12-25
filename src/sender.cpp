@@ -147,6 +147,7 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       if (config.max_l4_payload_size != 0) {
         ipfix_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
+      udp_ = config.transport == TransportProtocol::Udp;
       // Copies of the templates only help where they can be lost: over UDP.
       if (config.transport == TransportProtocol::Udp) {
         ipfix_->set_template_initial_count (config.template_initial_count);
@@ -177,7 +178,8 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       if (config.max_l4_payload_size != 0) {
         psamp_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
-      if (config.transport == TransportProtocol::Udp) {
+      udp_ = config.transport == TransportProtocol::Udp;
+      if (udp_) {
         psamp_->set_template_initial_count (config.template_initial_count);
       }
       psamp_->set_template_refresh (config.template_refresh_packets,
@@ -218,6 +220,45 @@ ExportPipeline::resend_template () {
     return true;
   }
   return false;
+}
+
+std::optional<std::chrono::milliseconds>
+ExportPipeline::template_wait () {
+  wait_idle();  // -M: the queued flows may be what sends the first template
+  std::lock_guard<std::mutex> state_lock (state_mutex_);
+  if (udp_ && ipfix_.has_value()) {
+    return ipfix_->template_wait();
+  }
+  if (udp_ && psamp_.has_value()) {
+    return psamp_->template_wait();
+  }
+  return std::nullopt;
+}
+
+void
+ExportPipeline::send_idle_templates () {
+  const auto wait = template_wait();
+  if (!wait || wait->count() > 0) {
+    return;
+  }
+  std::lock_guard<std::mutex> state_lock (state_mutex_);
+  const auto wall_now = std::chrono::system_clock::now();
+  std::vector<std::vector<std::uint8_t>> packets;
+  std::optional<std::uint32_t> sequence;
+  if (ipfix_.has_value()) {
+    packets = ipfix_->build_template_packets (softflowd_cpp::Clock::now(), wall_now);
+    if (format_ == ExportFormat::Ipfix) {
+      sequence = ipfix_->sequence();
+    }
+  } else {
+    packets = psamp_->build_template_packets (wall_now);
+    sequence = psamp_->sequence();
+  }
+  std::vector<std::size_t> all;
+  for (std::size_t i = 0; i < packets.size(); ++i) {
+    all.push_back (i);
+  }
+  dispatch (packets, all, sequence);
 }
 
 void

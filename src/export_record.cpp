@@ -699,7 +699,7 @@ IpfixExporter::build_packets (
     std::size_t idx = 0;
     // Set when the templates left no room for a record: send it first.
     bool skip_template = false;
-    while (idx < all.size()) {
+    while (idx < all.size() || templates_only_) {
       ByteWriter body;
       std::uint32_t data_records_in_packet = 0;
       // The packet buffer of the original holds the header too.
@@ -771,6 +771,12 @@ IpfixExporter::build_packets (
             push_template_packet();
           }
         }
+      }
+      if (templates_only_) {
+        if (header_records > 0) {
+          push_template_packet();
+        }
+        break;
       }
 
       std::size_t set_header_pos = 0;

@@ -290,6 +290,38 @@ public:
   }
 
   /**
+   * @brief Time until the templates are old enough to be sent again.
+   *
+   * @return Nothing if none was sent yet or the time condition is disabled.
+   */
+  std::optional<std::chrono::milliseconds>
+  template_wait () const noexcept {
+    if (template_refresh_time_.count() == 0 || !initial_done_) {
+      return std::nullopt;
+    }
+    const auto left = std::chrono::ceil<std::chrono::milliseconds> (
+      template_sent_ + template_refresh_time_ - std::chrono::steady_clock::now());
+    return std::max (left, std::chrono::milliseconds (0));
+  }
+
+  /**
+   * @brief Builds the templates without flow records, to send them when there
+   * is no data.
+   *
+   * @param now The current time on Clock.
+   * @param wall_now The current wall-clock time.
+   * @return The messages; all of them go to every destination.
+   */
+  [[nodiscard]] std::vector<std::vector<std::uint8_t>>
+  build_template_packets (TimePoint now,
+                          std::chrono::system_clock::time_point wall_now) {
+    templates_only_ = true;
+    auto packets = build_packets ({}, now, wall_now);
+    templates_only_ = false;
+    return packets;
+  }
+
+  /**
    * @brief Sets how often the templates are sent before the first data.
    *
    * @param count Template messages (--template-initial-count); 0 keeps the
@@ -462,6 +494,7 @@ private:
   std::uint32_t packets_since_template_{0};                   ///< Packets since the templates were sent; 0 = send them with the next packet.
   std::uint32_t template_initial_count_{1};  ///< Template messages before the first data.
   bool initial_done_{false};                 ///< The first templates were built.
+  bool templates_only_{false};               ///< build_template_packets() is running.
   std::uint32_t template_refresh_packets_{kIpfixTemplateResendInterval};  ///< Packets between templates.
   std::chrono::seconds template_refresh_time_{0};             ///< Time between templates; 0 = not used.
   std::chrono::steady_clock::time_point template_sent_{};     ///< When the templates were sent.

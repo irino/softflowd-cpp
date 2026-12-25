@@ -13,6 +13,7 @@
 #ifndef SOFTFLOWD_CPP_PSAMP_HPP
 #define SOFTFLOWD_CPP_PSAMP_HPP
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <optional>
@@ -98,6 +99,35 @@ public:
   }
 
   /**
+   * @brief Time until the templates are old enough to be sent again.
+   *
+   * @return Nothing if none was sent yet or the time condition is disabled.
+   */
+  std::optional<std::chrono::milliseconds>
+  template_wait () const noexcept {
+    if (template_refresh_time_.count() == 0 || !initial_done_) {
+      return std::nullopt;
+    }
+    const auto left = std::chrono::ceil<std::chrono::milliseconds> (
+      template_sent_ + template_refresh_time_ - std::chrono::steady_clock::now());
+    return std::max (left, std::chrono::milliseconds (0));
+  }
+
+  /**
+   * @brief Builds the template messages alone, to send them when there is no
+   * data.
+   *
+   * @param export_time Export time of the message.
+   * @return The template messages.
+   */
+  [[nodiscard]] std::vector<std::vector<std::uint8_t>>
+  build_template_packets (std::chrono::system_clock::time_point export_time) {
+    std::vector<std::vector<std::uint8_t>> packets;
+    add_template (export_time, packets, nullptr);
+    return packets;
+  }
+
+  /**
    * @brief Sets how often the templates are sent before the first data.
    *
    * @param count Template messages (--template-initial-count); 0 keeps the
@@ -157,6 +187,12 @@ public:
   }
 
 private:
+  /** @brief Appends the template messages and restarts the refresh counters. */
+  void
+  add_template (std::chrono::system_clock::time_point export_time,
+                std::vector<std::vector<std::uint8_t>> &packets,
+                std::vector<std::size_t> *template_only_packets);
+
   /**
    * @brief Writes the IPFIX message header.
    * @param writer The buffer of the message.

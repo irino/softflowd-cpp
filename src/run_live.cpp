@@ -23,6 +23,7 @@
 #include "softflowd_cpp/softflowd.hpp"
 #include "softflowd_cpp/stats.hpp"
 
+#include <climits>
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -318,6 +319,14 @@ run_live_capture (const DaemonConfig &config,
     if (config.max_runtime.has_value() && (timeout_ms < 0 || timeout_ms > 1000)) {
       timeout_ms = 1000;  // --max-runtime needs to look at the clock
     }
+    // RFC 7011 section 8.4: wake up to send the templates again.
+    if (const auto wait = exporter.template_wait()) {
+      const auto ms = static_cast<int> (
+        std::min<std::chrono::milliseconds::rep> (wait->count(), INT_MAX));
+      if (timeout_ms < 0 || ms < timeout_ms) {
+        timeout_ms = ms;
+      }
+    }
     const int ready = poll (fds, 4, timeout_ms);
     if (ready < 0 && errno != EINTR) {
       throw std::runtime_error ("poll() failed");
@@ -447,6 +456,7 @@ run_live_capture (const DaemonConfig &config,
         scan (forced);
       }
     }
+    exporter.send_idle_templates();
 
     if (config.max_runtime.has_value() &&
         Clock::now() - start_time >= *config.max_runtime) {
