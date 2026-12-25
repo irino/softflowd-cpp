@@ -81,10 +81,15 @@ PsampExporter::build_packets (
     write_header (message, static_cast<std::uint16_t> (kHeaderSize + body.size()),
                   export_time);
     message.put_bytes (body.bytes());
-    if (template_only_packets != nullptr) {
-      template_only_packets->push_back (packets.size());
+    const std::uint32_t copies = initial_done_ ? 1 : template_initial_count_;
+    initial_done_ = true;
+    const auto template_message = message.take();
+    for (std::uint32_t copy = 0; copy < copies; ++copy) {
+      if (template_only_packets != nullptr) {
+        template_only_packets->push_back (packets.size());
+      }
+      packets.push_back (template_message);
     }
-    packets.push_back (message.take());
     messages_until_template_ = template_refresh_packets_;
   }
 

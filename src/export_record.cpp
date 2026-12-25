@@ -748,22 +748,28 @@ IpfixExporter::build_packets (
         write_template_set (sets);
         write_options_set (sets);
         const std::span<const std::uint8_t> bytes (sets.bytes());
-        for (std::size_t pos = 0; pos < bytes.size();) {
-          const auto set_id = static_cast<std::uint16_t> (bytes[pos] << 8 | bytes[pos + 1]);
-          const auto set_len = static_cast<std::size_t> (bytes[pos + 2] << 8 | bytes[pos + 3]);
-          if (header_records > 0 && header_len + body.size() + set_len > capacity) {
+        // RFC 7011 section 8.4: before the first data, the templates can be
+        // sent several times in messages of their own.
+        const std::uint32_t copies = initial_done_ ? 1 : template_initial_count_;
+        initial_done_ = true;
+        for (std::uint32_t copy = 0; copy < copies; ++copy) {
+          for (std::size_t pos = 0; pos < bytes.size();) {
+            const auto set_id = static_cast<std::uint16_t> (bytes[pos] << 8 | bytes[pos + 1]);
+            const auto set_len = static_cast<std::size_t> (bytes[pos + 2] << 8 | bytes[pos + 3]);
+            if (header_records > 0 && header_len + body.size() + set_len > capacity) {
+              push_template_packet();
+            }
+            body.put_bytes (bytes.subspan (pos, set_len));
+            ++header_records;
+            // A Set ID from 256 is a Data Set: the Options Data Record.
+            if (set_id >= 256) {
+              ++option_data_records;
+            }
+            pos += set_len;
+          }
+          if (copies > 1 || template_only_packets != nullptr) {
             push_template_packet();
           }
-          body.put_bytes (bytes.subspan (pos, set_len));
-          ++header_records;
-          // A Set ID from 256 is a Data Set: the Options Data Record.
-          if (set_id >= 256) {
-            ++option_data_records;
-          }
-          pos += set_len;
-        }
-        if (template_only_packets != nullptr) {
-          push_template_packet();
         }
       }
 

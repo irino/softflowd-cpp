@@ -290,6 +290,19 @@ public:
   }
 
   /**
+   * @brief Sets how often the templates are sent before the first data.
+   *
+   * @param count Template messages (--template-initial-count); 0 keeps the
+   * default of 1, which sends the templates once.
+   */
+  void
+  set_template_initial_count (std::uint32_t count) noexcept {
+    if (count != 0) {
+      template_initial_count_ = count;
+    }
+  }
+
+  /**
    * @brief Sets when the templates are sent again.
    *
    * @param packets Packets between templates (--template-refresh-packets); 0
@@ -447,6 +460,8 @@ private:
   std::uint32_t v9_sequence_{1};                              ///< NetFlow v9 counts packets, from 1.
   std::uint32_t sequence_{0};                                 ///< The count of Data Records built so far.
   std::uint32_t packets_since_template_{0};                   ///< Packets since the templates were sent; 0 = send them with the next packet.
+  std::uint32_t template_initial_count_{1};  ///< Template messages before the first data.
+  bool initial_done_{false};                 ///< The first templates were built.
   std::uint32_t template_refresh_packets_{kIpfixTemplateResendInterval};  ///< Packets between templates.
   std::chrono::seconds template_refresh_time_{0};             ///< Time between templates; 0 = not used.
   std::chrono::steady_clock::time_point template_sent_{};     ///< When the templates were sent.

@@ -693,6 +693,9 @@ print_usage () {
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
     "                          from 512 to 65507 (default: 1428)\n"
+    "  --template-initial-count count\n"
+    "                          Send templates this many times before the first\n"
+    "                          data, over UDP (default: 1)\n"
     "  --template-refresh-packets packets\n"
     "                          Send templates again after this many data packets\n"
     "                          (default: 16)\n"
@@ -760,6 +763,7 @@ parse_command_line (int argc, char **argv) {
     kOptMaxL4PayloadSize,
     kOptTemplateRefreshPackets,
     kOptTemplateRefreshSeconds,
+    kOptTemplateInitialCount,
   };
   static const struct option long_options[] = {
     {"track-ipv6", no_argument, nullptr, '6'},
@@ -779,6 +783,8 @@ parse_command_line (int argc, char **argv) {
     {"direction-mac", required_argument, nullptr, 'H'},
     {"interface", required_argument, nullptr, 'i'},
     {"max-l4-payload-size", required_argument, nullptr, kOptMaxL4PayloadSize},
+    {"template-initial-count", required_argument, nullptr,
+     kOptTemplateInitialCount},
     {"template-refresh-packets", required_argument, nullptr,
      kOptTemplateRefreshPackets},
     {"template-refresh-seconds", required_argument, nullptr,
@@ -1066,6 +1072,14 @@ parse_command_line (int argc, char **argv) {
             die_usage ("Invalid maximum L4 payload size\n\n");
           }
           config.max_l4_payload_size = static_cast<std::size_t> (max_l4_payload_size);
+          break;
+        }
+        case kOptTemplateInitialCount: {
+          long long count = 0;
+          if (!parse_int_arg (optarg, false, 1, 100, count)) {
+            die_usage ("Invalid template initial count\n\n");
+          }
+          config.template_initial_count = static_cast<std::uint32_t> (count);
           break;
         }
         case kOptTemplateRefreshPackets: {

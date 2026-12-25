@@ -147,6 +147,10 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       if (config.max_l4_payload_size != 0) {
         ipfix_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
+      // Copies of the templates only help where they can be lost: over UDP.
+      if (config.transport == TransportProtocol::Udp) {
+        ipfix_->set_template_initial_count (config.template_initial_count);
+      }
       ipfix_->set_template_refresh (config.template_refresh_packets,
                                     config.template_refresh_seconds);
       // RFC 7011 section 10.3.3: over UDP, an unknown path MTU calls for
@@ -172,6 +176,9 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       psamp_.emplace (/*observation_domain_id=*/0);
       if (config.max_l4_payload_size != 0) {
         psamp_->set_max_l4_payload_size (config.max_l4_payload_size);
+      }
+      if (config.transport == TransportProtocol::Udp) {
+        psamp_->set_template_initial_count (config.template_initial_count);
       }
       psamp_->set_template_refresh (config.template_refresh_packets,
                                     config.template_refresh_seconds);

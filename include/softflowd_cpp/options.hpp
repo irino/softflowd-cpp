@@ -123,6 +123,7 @@ struct DaemonConfig {
   std::optional<int> psamp_receive_port;                     ///< The port to receive PSAMP on (-R), if given.
   bool adjust_pcap_time = false;                             ///< true to use the times of the packets as the current time (-a).
   std::size_t max_l4_payload_size{0};                        ///< The largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP message (--max-l4-payload-size); 0 for the default.
+  std::uint32_t template_initial_count{0};                   ///< --template-initial-count; 0 for the default.
   std::uint32_t template_refresh_packets{0};                 ///< --template-refresh-packets; 0 for the default.
   std::uint32_t template_refresh_seconds{0};                 ///< --template-refresh-seconds; 0 disables.
   std::chrono::seconds boot_time_reinit{0};                  ///< The interval at which the boot time is reset (-I); 0 for never.
