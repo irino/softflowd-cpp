@@ -98,6 +98,12 @@ public:
     return notes_;
   }
 
+  /** @brief Sets the source port of the datagrams given to feed() next. */
+  void
+  set_source_port (std::uint16_t port) noexcept {
+    source_port_ = port;
+  }
+
   /** @brief The number of Data Records of the last datagram. */
   std::uint32_t
   records () const noexcept {
@@ -169,6 +175,7 @@ private:
   static CollectorFlow
   flow_from_fields (const std::vector<RawField> &rec, const TimeContext &tc);
 
+  std::uint16_t source_port_{0};                                             ///< Source port of the datagram.
   std::uint32_t records_{0};                                                 ///< Data Records of the last datagram.
   bool records_unknown_{false};                                              ///< A data set had no template.
   std::map<TemplateKey, Template> templates_;                                ///< The templates that are known.

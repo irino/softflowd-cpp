@@ -272,6 +272,11 @@ collector_main (int argc, char **argv) {
     else
       inet_ntop (AF_INET, &reinterpret_cast<struct sockaddr_in *> (&from)->sin_addr, exporter, sizeof (exporter));
     const std::span<const std::uint8_t> data (buf.data(), static_cast<std::size_t> (n));
+    const std::uint16_t from_port = ntohs (
+      from.ss_family == AF_INET6
+        ? reinterpret_cast<struct sockaddr_in6 *> (&from)->sin6_port
+        : reinterpret_cast<struct sockaddr_in *> (&from)->sin_port);
+    decoder.set_source_port (from_port);
     if (text) {
       const softflowd_cpp::CollectorText lines = softflowd_cpp::datagram_to_text (decoder, data, exporter);
       put_lines (stderr, lines.err);
@@ -282,11 +287,7 @@ collector_main (int argc, char **argv) {
       }
     }
     if (log_gaps) {
-      const std::uint16_t from_port =
-        from.ss_family == AF_INET6
-          ? reinterpret_cast<struct sockaddr_in6 *> (&from)->sin6_port
-          : reinterpret_cast<struct sockaddr_in *> (&from)->sin_port;
-      check_sequence (next_sequence, decoder, data, exporter, ntohs (from_port));
+      check_sequence (next_sequence, decoder, data, exporter, from_port);
     }
     std::fflush (stdout);
   }

@@ -729,7 +729,10 @@ CollectorDecoder::decode_ipfix_templates (std::span<const std::uint8_t> body, co
 }
 
 void
-CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::string &exporter, std::vector<CollectorFlow> &out) {
+CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::string &address, std::vector<CollectorFlow> &out) {
+  // An IPFIX Template belongs to its Transport Session, which over UDP includes
+  // the source port (RFC 7011 section 8): the templates are keyed by it.
+  const std::string exporter = address + " " + std::to_string (source_port_);
   const std::size_t len = data.size();
   const std::size_t length = be16 (data.data() + 2), end = std::min (length, len);
   const std::uint32_t export_time = be32 (data.data() + 4), domain = be32 (data.data() + 12);
