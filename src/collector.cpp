@@ -33,6 +33,33 @@ constexpr std::uint16_t kTIcmp6 = 139;         ///< icmpTypeCodeIPv6.
 constexpr std::uint16_t kTFlowStartMs = 152;   ///< flowStartMilliseconds.
 constexpr std::uint16_t kTFlowEndMs = 153;     ///< flowEndMilliseconds.
 constexpr std::uint16_t kTSystemInitMs = 160;  ///< systemInitTimeMilliseconds.
+constexpr std::uint32_t kPenReverse = 29305;   ///< Reverse elements of a biflow (RFC 5103).
+
+/**
+ * @brief The name in the x column of an enterprise element: rpkt, rbyt, rflg,
+ * rtos or r<number> for the reverse direction of a biflow, else
+ * e<enterprise number>.<number>.
+ *
+ * @original enterprise_key().
+ */
+std::string
+enterprise_key (std::uint32_t pen, std::uint16_t type) {
+  if (pen != kPenReverse) {
+    return "e" + std::to_string (pen) + "." + std::to_string (type);
+  }
+  switch (type) {
+    case 2:
+      return "rpkt";
+    case 1:
+      return "rbyt";
+    case 6:
+      return "rflg";
+    case 5:
+      return "rtos";
+    default:
+      return "r" + std::to_string (type);
+  }
+}
 /// @}
 
 /// The length of a variable length field in a template (RFC 7011).
@@ -464,6 +491,12 @@ CollectorDecoder::flow_from_fields (const std::vector<RawField> &rec, const Time
     const std::span<const std::uint8_t> v = field.value;
     const std::size_t len = v.size();
 
+    // An enterprise element is not the IANA one with the same number.
+    if (field.pen != 0) {
+      f.extra[enterprise_key (field.pen, t)] = raw_value (v);
+      continue;
+    }
+
     if ((t == kTSrc4 || t == kTDst4) && len == 4) {
       (t == kTSrc4 ? f.sa : f.da) = format_ipv4 (v.data());
     } else if ((t == kTSrc6 || t == kTDst6) && len == 16) {
@@ -570,6 +603,7 @@ CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Temp
         }
       }
       rec[i].type = tmpl.fields[i].type;
+      rec[i].pen = tmpl.fields[i].pen;
       if (off >= blen)
         rec[i].value = body.subspan (blen, 0);
       else
@@ -579,7 +613,7 @@ CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Temp
     ++records_;
     if (is_options) {
       for (const RawField &field : rec)
-        if (field.type == kTSystemInitMs && field.value.size() == 8)
+        if (field.pen == 0 && field.type == kTSystemInitMs && field.value.size() == 8)
           sysinits_[{exporter, domain}] = be64 (field.value.data());
     } else {
       if (!tc.is_v9) {
@@ -677,9 +711,14 @@ CollectorDecoder::decode_ipfix_templates (std::span<const std::uint8_t> body, co
       const std::uint16_t ie = be16 (body.data() + off);
       const std::uint16_t flen = be16 (body.data() + off + 2);
       off += 4;
-      if (ie & 0x8000)
-        off += 4;  // the enterprise number; the field is kept as "type"
-      t.fields.push_back (Spec{static_cast<std::uint16_t> (ie & 0x7FFF), flen});
+      std::uint32_t pen = 0;
+      if (ie & 0x8000) {
+        if (off + 4 > blen)
+          throw Malformed{};
+        pen = be32 (body.data() + off);
+        off += 4;
+      }
+      t.fields.push_back (Spec{static_cast<std::uint16_t> (ie & 0x7FFF), flen, pen});
     }
     templates_[{10, exporter, domain, tid}] = std::move (t);
   }

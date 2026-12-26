@@ -124,6 +124,7 @@ private:
   struct Spec {
     std::uint16_t type;  ///< The type of the field.
     std::uint16_t len;   ///< Its length; 0xFFFF for a variable length (RFC 7011).
+    std::uint32_t pen{0};  ///< Enterprise number; 0 for the elements of IANA.
   };
   /** @brief A template, or an options template. */
   struct Template {
@@ -134,6 +135,7 @@ private:
   struct RawField {
     std::uint16_t type;                   ///< The type of the field.
     std::span<const std::uint8_t> value;  ///< The value.
+    std::uint32_t pen{0};                 ///< Enterprise number; 0 for IANA.
   };
   /** @brief How the times of a flow are worked out. */
   struct TimeContext {
