@@ -285,6 +285,7 @@ Options implemented with the same meaning and syntax as the original:
 | `-l` | Load-balance across multiple `-n` destinations (round-robin per packet) |
 | `-L hoplimit` | TTL/hop limit on exported packets |
 | `--max-l4-payload-size bytes` | Largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet, 512 to 65507 (default 1428); over 512 with IPFIX over UDP is warned about |
+| `--collector [options]` | Run as softflowd_collector+ (first argument only). Needs no privileges; do not run as root |
 | `--template-initial-count count` | Over UDP, send templates this many times before the first data (default 1) |
 | `--template-refresh-packets packets` | Send templates again after this many data packets (default 16) |
 | `--template-refresh-seconds seconds` | Send templates again after this time; over UDP with a live capture also without data (default 600, 0 disables) |

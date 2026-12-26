@@ -250,6 +250,7 @@ softflowd+ -i eth0 -p /var/run/sfd.pid.eth0 -c /var/run/sfd.ctl.eth0
 | `-l` | 複数`-n`宛先へのロードバランス送信(パケット単位のラウンドロビン) |
 | `-L hoplimit` | 送信パケットのTTL/ホップリミット |
 | `--max-l4-payload-size bytes` | IPFIX・NetFlow v9・PSAMPパケットの最大サイズ(512〜65507、既定1428。IPFIX/UDPで512超を指定すると警告) |
+| `--collector [options]` | softflowd_collector+として動作する(最初の引数のみ)。特権は不要なので、rootで実行しない |
 | `--template-initial-count count` | UDPで、最初のデータの前にTemplateをこの回数送る(既定1) |
 | `--template-refresh-packets packets` | この数のデータパケットごとにTemplateを再送(既定16) |
 | `--template-refresh-seconds seconds` | この秒数の経過後にTemplateを再送。UDPのライブ取り込みではデータがなくても送る(既定600、0で無効) |

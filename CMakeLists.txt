@@ -105,9 +105,15 @@ target_compile_definitions(softflowctl_lib PRIVATE SOFTFLOWD_CPP_NO_MAIN)
 # directly (with main() included, since SOFTFLOWD_CPP_NO_MAIN is not defined
 # for this target), linked against softflowctl_lib for the control-socket
 # wire-protocol helpers.
+# The collector for softflowd+ --collector: its main program without main().
+add_library(collector_cli_lib OBJECT src/softflowd_collector.cpp src/collector.cpp)
+target_include_directories(collector_cli_lib PUBLIC include)
+target_compile_definitions(collector_cli_lib PRIVATE SOFTFLOWD_CPP_NO_MAIN)
+
 add_executable(softflowd+ ${SOFTFLOWD_CPP_LOGIC_SOURCES})
 target_include_directories(softflowd+ PRIVATE include)
-target_link_libraries(softflowd+ PRIVATE ${PCAP_LIBRARY} softflowctl_lib Threads::Threads)
+target_link_libraries(softflowd+ PRIVATE ${PCAP_LIBRARY} softflowctl_lib
+                      collector_cli_lib Threads::Threads)
 if(SOFTFLOWD_CPP_NTOPNG)
   target_compile_definitions(softflowd+ PRIVATE SOFTFLOWD_CPP_HAVE_ZMQ)
   target_link_libraries(softflowd+ PRIVATE PkgConfig::ZMQ)

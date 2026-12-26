@@ -31,6 +31,8 @@
 
 #include "softflowd_cpp/collector.hpp"
 
+#include "softflowd_cpp/softflowd_collector.hpp"
+
 namespace {
 
 /// Set by the signal handlers: stop the loop.
@@ -153,7 +155,7 @@ put_lines (std::FILE *fp, const std::vector<std::string> &lines) {
  * @original main().
  */
 int
-main (int argc, char **argv) {
+collector_main (int argc, char **argv) {
   static const struct option longopts[] = {
     {"port", required_argument, nullptr, 'p'},
     {"bind", required_argument, nullptr, 'b'},
@@ -290,3 +292,17 @@ main (int argc, char **argv) {
   }
   return 0;
 }
+
+#ifndef SOFTFLOWD_CPP_NO_MAIN
+/**
+ * @brief Runs the collector.
+ *
+ * @param argc Number of arguments.
+ * @param argv Arguments.
+ * @return The exit status.
+ */
+int
+main (int argc, char **argv) {
+  return collector_main (argc, argv);
+}
+#endif  // SOFTFLOWD_CPP_NO_MAIN

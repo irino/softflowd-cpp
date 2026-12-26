@@ -12,6 +12,7 @@
 // Build note: the code of this file is compiled out when SOFTFLOWD_CPP_NO_MAIN
 // is defined, so that the tests, which supply their own main(), can link the
 // other files without a duplicate-symbol error. See CMakeLists.txt.
+#include "softflowd_cpp/softflowd_collector.hpp"
 #include "softflowd_cpp/capture.hpp"
 #include "softflowd_cpp/control.hpp"
 #include "softflowd_cpp/daemon.hpp"
@@ -22,6 +23,7 @@
 #include "softflowd_cpp/packet.hpp"
 #include "softflowd_cpp/run.hpp"
 
+#include <cstring>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -70,6 +72,15 @@ using softflowd_cpp::track_level_name;
 
 int
 main (int argc, char **argv) {
+  // "softflowd+ --collector [options]": run as the collector.  It has its own
+  // options, so this is only accepted as the first argument.  Nothing of the
+  // exporter is set up.
+  if (argc > 1 && std::strcmp (argv[1], "--collector") == 0) {
+    static char name[] = "softflowd+ --collector";
+    argv[1] = name;
+    return collector_main (argc - 1, argv + 1);
+  }
+
   // A daemon's log output is much more useful flushed promptly than
   // batched up in a large buffer -- especially relevant once stdout is
   // redirected to a file or pipe (as it always is once daemonizing
