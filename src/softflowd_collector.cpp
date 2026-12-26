@@ -282,7 +282,14 @@ collector_main (int argc, char **argv) {
       put_lines (stderr, lines.err);
       put_lines (stdout, lines.out);
     } else {
-      for (const softflowd_cpp::CollectorFlow &flow : decoder.feed (data, exporter)) {
+      const auto flows = decoder.feed (data, exporter);
+      // Say why a datagram was discarded (RFC 7011 section 9.1).
+      if (!decoder.header()) {
+        for (const std::string &note : decoder.notes()) {
+          std::fprintf (stderr, "%s %s\n", softflowd_cpp::text_timestamp().c_str(), note.c_str());
+        }
+      }
+      for (const softflowd_cpp::CollectorFlow &flow : flows) {
         std::puts (softflowd_cpp::csv_row (flow).c_str());
       }
     }

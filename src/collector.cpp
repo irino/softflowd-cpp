@@ -577,17 +577,18 @@ CollectorDecoder::flow_from_fields (const std::vector<RawField> &rec, const Time
 void
 CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Template &tmpl, bool is_options, const std::string &exporter, std::uint32_t domain, TimeContext tc, std::vector<CollectorFlow> &out) {
   std::size_t fixed = 0, off = 0;
-  bool variable = false;
+  std::size_t variable = 0;  // at least one octet each in a record
   const std::size_t blen = body.size();
 
   for (const Spec &s : tmpl.fields) {
     if (s.len == kVariableLen)
-      variable = true;
+      ++variable;
     else
       fixed += s.len;
   }
   std::vector<RawField> rec (tmpl.fields.size());
-  while (off + fixed <= blen && (fixed || variable)) {
+  // What is left and is shorter than any record is padding.
+  while (off + fixed + variable <= blen && (fixed || variable)) {
     for (std::size_t i = 0; i < tmpl.fields.size(); i++) {
       std::size_t flen = tmpl.fields[i].len;
       if (flen == kVariableLen) {
@@ -604,10 +605,9 @@ CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Temp
       }
       rec[i].type = tmpl.fields[i].type;
       rec[i].pen = tmpl.fields[i].pen;
-      if (off >= blen)
-        rec[i].value = body.subspan (blen, 0);
-      else
-        rec[i].value = body.subspan (off, std::min (flen, blen - off));
+      if (off > blen || flen > blen - off)
+        throw Malformed{};  // the record passes the end of its set
+      rec[i].value = body.subspan (off, flen);
       off += flen;
     }
     ++records_;
@@ -677,7 +677,9 @@ CollectorDecoder::decode_v9 (std::span<const std::uint8_t> data, const std::stri
     const std::uint16_t fsid = be16 (data.data() + off), flen = be16 (data.data() + off + 2);
     if (flen < 4)
       break;
-    const std::size_t blen = off + flen <= len ? static_cast<std::size_t> (flen) - 4 : len - off - 4;
+    if (off + flen > len)
+      throw Malformed{};
+    const std::size_t blen = static_cast<std::size_t> (flen) - 4;
     const std::span<const std::uint8_t> body = data.subspan (off + 4, blen);
     if (fsid == 0 || fsid == 1) {
       decode_v9_templates (body, exporter, domain, fsid == 1);
@@ -734,18 +736,22 @@ CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::s
   // the source port (RFC 7011 section 8): the templates are keyed by it.
   const std::string exporter = address + " " + std::to_string (source_port_);
   const std::size_t len = data.size();
-  const std::size_t length = be16 (data.data() + 2), end = std::min (length, len);
+  const std::size_t length = be16 (data.data() + 2);
+  // A message whose lengths do not agree is discarded as a whole (RFC 7011
+  // section 9.1).
+  if (length < 16 || length > len)
+    throw Malformed{};
   const std::uint32_t export_time = be32 (data.data() + 4), domain = be32 (data.data() + 12);
   TimeContext tc;
 
   header_ = CollectorHeader{10, be32 (data.data() + 8)};
   tc.export_ms = static_cast<std::int64_t> (export_time) * 1000;
   std::size_t off = 16;
-  while (off + 4 <= end) {
+  while (off + 4 <= length) {
     const std::uint16_t sid = be16 (data.data() + off), slen = be16 (data.data() + off + 2);
-    if (slen < 4)
-      break;
-    const std::size_t blen = off + slen <= len ? static_cast<std::size_t> (slen) - 4 : len - off - 4;
+    if (slen < 4 || off + slen > length)
+      throw Malformed{};
+    const std::size_t blen = static_cast<std::size_t> (slen) - 4;
     const std::span<const std::uint8_t> body = data.subspan (off + 4, blen);
     if (sid == 2 || sid == 3) {
       decode_ipfix_templates (body, exporter, domain, sid == 3);
