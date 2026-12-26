@@ -703,6 +703,10 @@ CollectorDecoder::decode_ipfix_templates (std::span<const std::uint8_t> body, co
 
     t.options = options;
     off += 4;
+    // A Template Withdrawal has no field.  It is ignored: only UDP is received
+    // (RFC 7011 section 8.4).
+    if (nfields == 0)
+      continue;
     if (options)
       off += 2;  // the number of scope fields; they are ordinary fields
     for (std::size_t i = 0; i < nfields; i++) {
