@@ -64,6 +64,17 @@ struct CollectorHeader {
   std::optional<std::uint32_t> seq;  ///< The sequence number, when the version has one.
 };
 
+/** @brief A field of a data record: the type and the value, inside the datagram. */
+struct CollectorField {
+  std::uint16_t type;                   ///< The type of the field.
+  std::span<const std::uint8_t> value;  ///< The value.
+  std::uint32_t pen{0};                 ///< Enterprise number; 0 for IANA.
+};
+
+/** @brief Given each IPFIX data record with the export time of its message. */
+using CollectorRecordHandler =
+  std::function<void (std::uint32_t export_time, const std::vector<CollectorField> &fields)>;
+
 /**
  * @brief A decoder of NetFlow v1, v5, v9 and IPFIX datagrams; it keeps the
  *   templates of the exporters between the datagrams.
@@ -96,6 +107,15 @@ public:
   const std::vector<std::string> &
   notes () const noexcept {
     return notes_;
+  }
+
+  /**
+   * @brief Sets who is given the data records. They are given while a message is
+   * decoded: drop them if header() is empty afterwards.
+   */
+  void
+  set_record_handler (CollectorRecordHandler handler) {
+    record_handler_ = std::move (handler);
   }
 
   /** @brief Sets the source port of the datagrams given to feed() next. */
@@ -137,12 +157,7 @@ private:
     bool options{false};       ///< It is an options template.
     std::vector<Spec> fields;  ///< The fields, in the order of the records.
   };
-  /** @brief A field of a data record: the type and the value, which may be cut by the end of the set. */
-  struct RawField {
-    std::uint16_t type;                   ///< The type of the field.
-    std::span<const std::uint8_t> value;  ///< The value.
-    std::uint32_t pen{0};                 ///< Enterprise number; 0 for IANA.
-  };
+  using RawField = CollectorField;
   /** @brief How the times of a flow are worked out. */
   struct TimeContext {
     bool is_v9{false};                     ///< NetFlow v9: the uptime and the export time are given.
@@ -175,6 +190,8 @@ private:
   static CollectorFlow
   flow_from_fields (const std::vector<RawField> &rec, const TimeContext &tc);
 
+  CollectorRecordHandler record_handler_;  ///< Given the data records, if set.
+  std::uint32_t export_time_{0};           ///< Export time of the IPFIX message.
   std::uint16_t source_port_{0};                                             ///< Source port of the datagram.
   std::uint32_t records_{0};                                                 ///< Data Records of the last datagram.
   bool records_unknown_{false};                                              ///< A data set had no template.

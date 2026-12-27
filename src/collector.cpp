@@ -611,6 +611,8 @@ CollectorDecoder::decode_records (std::span<const std::uint8_t> body, const Temp
       off += flen;
     }
     ++records_;
+    if (record_handler_ && !is_options && !tc.is_v9)
+      record_handler_ (export_time_, rec);
     if (is_options) {
       for (const RawField &field : rec)
         if (field.pen == 0 && field.type == kTSystemInitMs && field.value.size() == 8)
@@ -739,6 +741,7 @@ CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::s
   const std::size_t length = be16 (data.data() + 2);
   // A message whose lengths do not agree is discarded as a whole (RFC 7011
   // section 9.1).
+  export_time_ = be32 (data.data() + 4);
   if (length < 16 || length > len)
     throw Malformed{};
   const std::uint32_t export_time = be32 (data.data() + 4), domain = be32 (data.data() + 12);
