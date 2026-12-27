@@ -13,6 +13,8 @@
 #ifndef SOFTFLOWD_CPP_PSAMP_HPP
 #define SOFTFLOWD_CPP_PSAMP_HPP
 
+#include <string>
+#include "softflowd_cpp/collector.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -218,25 +220,45 @@ private:
 /** @brief A packet that was received in a PSAMP message of softflowd. */
 struct PsampFrame {
   std::vector<std::uint8_t> frame;                    ///< The frame, cut at what was received.
-  std::uint32_t original_length{0};                   ///< sectionExportedOctets.
+  std::uint32_t original_length{0};                   ///< sectionExportedOctets or dataLinkFrameSize.
   std::chrono::system_clock::time_point observed_at;  ///< The capture time.
 };
 
+/** @brief What one received datagram holds. */
+struct PsampInput {
+  std::vector<PsampFrame> frames;        ///< Frames to feed to flow tracking.
+  std::optional<std::string> discarded;  ///< Why the message was discarded.
+};
+
 /**
- * @brief Decodes one received UDP payload, which is fed to flow tracking as if
- * it had been captured.
+ * @brief Decodes the UDP payloads of -R with the templates of their senders
+ * (RFC 7011 section 8), so that the frames can be fed to flow tracking.
  *
- * Only the data records that softflowd itself exports are decoded. The frame
- * is cut at what was received. Never throws.
- *
- * @param data The payload of the UDP datagram.
- * @return The packet, or nullopt for any other set and for a message that is
- *         not IPFIX or is too short.
+ * Every IPFIX data record with a dataLinkFrameSection is used; the frame is
+ * taken to be Ethernet. Records that arrive before their template are dropped.
  *
  * @original recv_psamp().
  */
-std::optional<PsampFrame>
-decode_psamp_message (std::span<const std::uint8_t> data);
+class PsampReceiver {
+public:
+  PsampReceiver ();
+
+  /**
+   * @brief Decodes one datagram.
+   *
+   * @param data The payload of the UDP datagram.
+   * @param address The sender's address, as text.
+   * @param port The sender's port.
+   * @return The frames, or why the message was discarded.
+   */
+  PsampInput
+  receive (std::span<const std::uint8_t> data, const std::string &address,
+           std::uint16_t port);
+
+private:
+  CollectorDecoder decoder_;
+  std::vector<PsampFrame> frames_;
+};
 
 }  // namespace softflowd_cpp
 

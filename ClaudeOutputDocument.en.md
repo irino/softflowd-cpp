@@ -225,6 +225,10 @@ Elements (Private Enterprise Number 29305).
 
 ### `-R receive_port` (PSAMP receive mode)
 
+Records are decoded with the templates of their sender, so those received
+before a template are dropped. Every record with a `dataLinkFrameSection` is
+used, and the frame is taken to be Ethernet.
+
 A new `PsampReceiver` class generically decodes IPFIX-framed Template Sets
 and Data Sets (fields it doesn't recognize are skipped by their declared
 length, so it can decode more than just this project's own wire format).

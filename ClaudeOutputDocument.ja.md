@@ -195,6 +195,10 @@ TCPフラグをRFC 5103のReverse Information Element(Private Enterprise Number
 
 ### `-R receive_port`(PSAMP受信モード)
 
+レコードは送信元のTemplateで復号するため、Templateより前に届いたものは
+破棄します。`dataLinkFrameSection`を持つ全レコードを使い、フレームは
+Ethernetとみなします。
+
 `PsampReceiver`クラスを新規実装し、IPFIXフレーミングのTemplate Set/Data Set
 を汎用的にデコードします(認識できないフィールドは長さ分だけスキップするため、
 このプロジェクトが送信する形式以外もある程度デコード可能な設計です)。

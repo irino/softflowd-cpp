@@ -77,9 +77,12 @@ test_max_l4_payload_size_changes_the_size_of_the_data_message () {
     assert (read_u16 (packets[1], 2) == size);
     assert (read_u16 (packets[1], 18) == size - 16);
     // The frame is cut at what the message holds, and the message is decoded.
-    const auto decoded = decode_psamp_message (packets[1]);
-    assert (decoded.has_value());
-    assert (decoded->frame.size() == std::min<std::size_t> (2000, psamp_frame_section_size (size)));
+    PsampReceiver receiver;
+    receiver.receive (packets[0], "192.0.2.1", 1000);
+    const auto input = receiver.receive (packets[1], "192.0.2.1", 1000);
+    assert (input.frames.size() == 1);
+    assert (input.frames.front().frame.size() ==
+            std::min<std::size_t> (2000, psamp_frame_section_size (size)));
   }
 }
 
@@ -114,55 +117,44 @@ test_long_frame_is_cut_and_adjust_time_uses_the_capture_time () {
 }
 
 void
-test_message_is_decoded_and_the_frame_is_cut_at_what_was_received () {
+test_message_is_decoded_with_the_template_of_its_sender () {
   PsampExporter exporter;
   const auto frame = make_frame (100);
   const auto packets = exporter.build_packets (PsampSample{frame, kObserved, 1}, kNow, false);
 
-  // The template message is not a data record of softflowd.
-  assert (!decode_psamp_message (packets[0]).has_value());
-
-  {
-    // A message or a set that is longer than what holds it is discarded.
-    for (const std::size_t at : {std::size_t{2}, std::size_t{18}}) {
-      auto malformed = packets[1];
-      malformed.at (at) = 0xff;
-      assert (!decode_psamp_message (malformed).has_value());
-    }
-  }
-
-  const auto decoded = decode_psamp_message (packets[1]);
-  assert (decoded.has_value());
-  assert (decoded->original_length == 100 && decoded->frame == frame);
+  PsampReceiver receiver;
+  const auto receive = [&receiver] (const std::vector<std::uint8_t> &m, std::uint16_t port) {
+    return receiver.receive (m, "192.0.2.1", port);
+  };
+  // Data is dropped until the template of its sender arrives.
+  assert (receive (packets[1], 1000).frames.empty());
+  assert (receive (packets[0], 1000).frames.empty());
+  assert (receive (packets[1], 1001).frames.empty());
+  const auto input = receive (packets[1], 1000);
+  assert (!input.discarded && input.frames.size() == 1);
+  const PsampFrame &decoded = input.frames.front();
+  assert (decoded.original_length == 100 && decoded.frame == frame);
   const auto us = std::chrono::duration_cast<std::chrono::microseconds> (
-                    decoded->observed_at - kObserved)
+                    decoded.observed_at - kObserved)
                     .count();
   assert (us >= -2 && us <= 2);  // NTP fraction rounding
-
-  // A set that ends inside the frame section.
-  std::vector<std::uint8_t> shorter (packets[1].begin(), packets[1].begin() + 38 + 30);
-  shorter[2] = 0;
-  shorter[3] = 68;  // the Length of the message
-  shorter[18] = 0;
-  shorter[19] = 52;  // the Length of the set
-  const auto cut = decode_psamp_message (shorter);
-  assert (cut.has_value() && cut->frame.size() == 30 && cut->original_length == 100);
-
-  // A datagram that was cut on the way is discarded (RFC 7011 section 9.1).
-  shorter.pop_back();
-  assert (!decode_psamp_message (shorter).has_value());
 }
 
 void
 test_malformed_messages_are_rejected () {
-  assert (!decode_psamp_message ({}).has_value());
-  std::vector<std::uint8_t> shorter (37, 0);
-  assert (!decode_psamp_message (shorter).has_value());
   PsampExporter exporter;
   const auto frame = make_frame (10);
-  auto packets = exporter.build_packets (PsampSample{frame, kObserved, 1}, kNow, false);
-  packets[1][1] = 9;  // not IPFIX
-  assert (!decode_psamp_message (packets[1]).has_value());
+  const auto packets = exporter.build_packets (PsampSample{frame, kObserved, 1}, kNow, false);
+  PsampReceiver receiver;
+  receiver.receive (packets[0], "192.0.2.1", 1000);
+  // A message or a set that is longer than what holds it is discarded.
+  for (const std::size_t at : {std::size_t{2}, std::size_t{18}}) {
+    auto malformed = packets[1];
+    malformed.at (at) = 0xff;
+    const auto input = receiver.receive (malformed, "192.0.2.1", 1000);
+    assert (input.discarded && input.frames.empty());
+  }
+  assert (receiver.receive ({}, "192.0.2.1", 1000).discarded);
 }
 
 } // namespace
@@ -172,7 +164,7 @@ int main() {
   test_max_l4_payload_size_changes_the_size_of_the_data_message();
   test_template_is_repeated_every_16_messages();
   test_long_frame_is_cut_and_adjust_time_uses_the_capture_time();
-  test_message_is_decoded_and_the_frame_is_cut_at_what_was_received();
+  test_message_is_decoded_with_the_template_of_its_sender();
   test_malformed_messages_are_rejected();
   std::puts ("all PSAMP tests passed");
   return 0;

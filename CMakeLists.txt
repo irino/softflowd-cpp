@@ -68,6 +68,7 @@ set(SOFTFLOWD_CPP_LOGIC_SOURCES
   src/export_template.cpp
   src/export_record.cpp
   src/psamp.cpp
+  src/collector.cpp
   src/ntopng.cpp
   src/daemon.cpp
 )
@@ -106,7 +107,7 @@ target_compile_definitions(softflowctl_lib PRIVATE SOFTFLOWD_CPP_NO_MAIN)
 # for this target), linked against softflowctl_lib for the control-socket
 # wire-protocol helpers.
 # The collector for softflowd+ --collector: its main program without main().
-add_library(collector_cli_lib OBJECT src/softflowd_collector.cpp src/collector.cpp)
+add_library(collector_cli_lib OBJECT src/softflowd_collector.cpp)
 target_include_directories(collector_cli_lib PUBLIC include)
 target_compile_definitions(collector_cli_lib PRIVATE SOFTFLOWD_CPP_NO_MAIN)
 

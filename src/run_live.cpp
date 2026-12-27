@@ -94,6 +94,7 @@ run_live_capture (const DaemonConfig &config,
   // FlowTable::record_packet() exactly as if they'd been locally
   // captured.
   int psamp_fd = -1;
+  PsampReceiver psamp_receiver;
   struct PsampSocketGuard {
     int fd;
     ~PsampSocketGuard () {
@@ -410,18 +411,33 @@ run_live_capture (const DaemonConfig &config,
         // Original: recv_psamp (). The frame of a message of softflowd is
         // processed like a packet that was captured: it goes through the same
         // sampling and flow tracking as one.
-        auto frame = decode_psamp_message (std::span<const std::uint8_t> (
-          buffer.data(), static_cast<std::size_t> (received)));
-        if (!frame.has_value()) {
-          continue;
+        std::array<char, INET6_ADDRSTRLEN> address{};
+        std::uint16_t port = 0;
+        if (sender_addr.ss_family == AF_INET6) {
+          const auto *from = reinterpret_cast<const struct sockaddr_in6 *> (&sender_addr);
+          inet_ntop (AF_INET6, &from->sin6_addr, address.data(), address.size());
+          port = ntohs (from->sin6_port);
+        } else if (sender_addr.ss_family == AF_INET) {
+          const auto *from = reinterpret_cast<const struct sockaddr_in *> (&sender_addr);
+          inet_ntop (AF_INET, &from->sin_addr, address.data(), address.size());
+          port = ntohs (from->sin_port);
         }
-        if (processor.has_value()) {
-          processor->wait_idle();
+        const PsampInput input = psamp_receiver.receive (
+          std::span<const std::uint8_t> (buffer.data(), static_cast<std::size_t> (received)),
+          address.data(), port);
+        if (input.discarded) {
+          logit (LOG_WARNING, "recv_psamp: from %s port %u: %s", address.data(), port,
+                 input.discarded->c_str());
         }
-        const CapturedPacket packet{
-          std::span<const std::uint8_t> (frame->frame), frame->original_length,
-          packet_time (frame->observed_at), frame->observed_at};
-        process_packet (packet);
+        for (const PsampFrame &frame : input.frames) {
+          if (processor.has_value()) {
+            processor->wait_idle();
+          }
+          const CapturedPacket packet{
+            std::span<const std::uint8_t> (frame.frame), frame.original_length,
+            packet_time (frame.observed_at), frame.observed_at};
+          process_packet (packet);
+        }
       }
     }
 

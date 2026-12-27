@@ -127,49 +127,85 @@ PsampExporter::build_packets (
   return packets;
 }
 
-std::optional<PsampFrame>
-decode_psamp_message (std::span<const std::uint8_t> data) {
-  constexpr std::size_t kMinimum = kHeaderSize + kSetHeaderSize + kPsampFixedFieldsSize;
-  if (data.size() < kMinimum) {
-    return std::nullopt;
+PsampReceiver::PsampReceiver () {
+  decoder_.set_record_handler ([this] (std::uint32_t export_time,
+                                       const std::vector<CollectorField> &fields) {
+    constexpr std::uint16_t kFrameSize = 312, kFrameSection = 315, kTimeSeconds = 322,
+                            kTimeMilliseconds = 323, kTimeMicroseconds = 324,
+                            kTimeNanoseconds = 325, kExportedOctets = 410;
+    const CollectorField *section = nullptr;
+    std::chrono::microseconds observed = std::chrono::seconds (export_time);
+    std::uint64_t frame_size = 0, exported = 0;
+    for (const CollectorField &field : fields) {
+      if (field.pen != 0) {
+        continue;
+      }
+      // Integers can have a reduced size.
+      std::uint64_t value = 0;
+      for (std::size_t i = 0; i < field.value.size() && i < 8; ++i) {
+        value = value << 8 | field.value[i];
+      }
+      switch (field.type) {
+        case kFrameSection:
+          section = &field;
+          break;
+        case kFrameSize:
+          frame_size = value;
+          break;
+        case kExportedOctets:
+          exported = value;
+          break;
+        case kTimeSeconds:
+          observed = std::chrono::seconds (value);
+          break;
+        case kTimeMilliseconds:
+          observed = std::chrono::milliseconds (value);
+          break;
+        case kTimeMicroseconds:
+        case kTimeNanoseconds:
+          if (field.value.size() == 8) {
+            observed = std::chrono::microseconds (
+              static_cast<std::int64_t> (ntp64_to_unix_us (value)));
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    if (section == nullptr) {
+      return;
+    }
+    std::size_t caplen = section->value.size();
+    std::uint64_t length = frame_size != 0 ? frame_size : caplen;
+    // A section of a fixed length can be longer than what was captured.
+    if (exported != 0) {
+      length = exported;
+      caplen = std::min<std::size_t> (caplen, exported);
+    }
+    PsampFrame out;
+    out.observed_at = std::chrono::system_clock::time_point (observed);
+    out.original_length = static_cast<std::uint32_t> (length);
+    out.frame.assign (section->value.begin(),
+                      section->value.begin() + static_cast<std::ptrdiff_t> (caplen));
+    frames_.push_back (std::move (out));
+  });
+}
+
+PsampInput
+PsampReceiver::receive (std::span<const std::uint8_t> data, const std::string &address,
+                        std::uint16_t port) {
+  frames_.clear();
+  decoder_.set_source_port (port);
+  decoder_.feed (data, address);
+  PsampInput input;
+  if (!decoder_.header()) {
+    // A message that is discarded takes its records with it.
+    input.discarded =
+      decoder_.notes().empty() ? "Malformed packet" : decoder_.notes().front();
+  } else {
+    input.frames = std::move (frames_);
   }
-  const auto u16 = [&] (std::size_t off) {
-    return static_cast<std::uint16_t> ((data[off] << 8) | data[off + 1]);
-  };
-  if (u16 (0) != 10) {
-    return std::nullopt;
-  }
-  // RFC 7011 section 9.1: discard a malformed message.  The message has to be
-  // in the datagram, and the set in the message.
-  const std::size_t message_end = u16 (2);
-  const std::size_t set_length = u16 (kHeaderSize + 2);
-  const std::size_t set_end = kHeaderSize + set_length;
-  if (message_end > data.size() || set_end > message_end ||
-      set_length < kSetHeaderSize) {
-    return std::nullopt;
-  }
-  if (u16 (kHeaderSize) != kPsampTemplateId) {
-    return std::nullopt;  // only the data records of softflowd are decoded
-  }
-  if (set_end < kMinimum) {
-    return std::nullopt;  // the set does not hold the fixed fields
-  }
-  std::size_t offset = kHeaderSize + kSetHeaderSize + 8;  // selectionSequenceId is not used
-  std::uint64_t ntp = 0;
-  for (std::size_t i = 0; i < 8; ++i) {
-    ntp = (ntp << 8) | data[offset + i];
-  }
-  offset += 8;
-  PsampFrame out;
-  out.observed_at = std::chrono::system_clock::time_point (
-    std::chrono::microseconds (static_cast<std::int64_t> (ntp64_to_unix_us (ntp))));
-  out.original_length = u16 (offset);
-  offset += 2;
-  // The frame section cannot be longer than the set.
-  const std::size_t caplen = std::min<std::size_t> (out.original_length, set_end - offset);
-  out.frame.assign (data.begin() + static_cast<std::ptrdiff_t> (offset),
-                    data.begin() + static_cast<std::ptrdiff_t> (offset + caplen));
-  return out;
+  return input;
 }
 
 }  // namespace softflowd_cpp
