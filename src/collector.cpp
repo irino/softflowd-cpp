@@ -37,8 +37,8 @@ constexpr std::uint32_t kPenReverse = 29305;   ///< Reverse elements of a biflow
 
 /**
  * @brief The name in the x column of an enterprise element: rpkt, rbyt, rflg,
- * rtos or r<number> for the reverse direction of a biflow, else
- * e<enterprise number>.<number>.
+ * rtos or r&lt;number&gt; for the reverse direction of a biflow, else
+ * e&lt;enterprise number&gt;.&lt;number&gt;.
  *
  * @original enterprise_key().
  */
