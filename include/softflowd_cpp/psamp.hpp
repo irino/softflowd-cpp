@@ -228,6 +228,7 @@ struct PsampFrame {
 struct PsampInput {
   std::vector<PsampFrame> frames;        ///< Frames to feed to flow tracking.
   std::optional<std::string> discarded;  ///< Why the message was discarded.
+  std::optional<std::string> gap;        ///< A sequence gap before the message.
 };
 
 /**
@@ -257,6 +258,7 @@ public:
 
 private:
   CollectorDecoder decoder_;
+  SequenceTracker sequences_;
   std::vector<PsampFrame> frames_;
 };
 

@@ -429,6 +429,10 @@ run_live_capture (const DaemonConfig &config,
           logit (LOG_WARNING, "recv_psamp: from %s port %u: %s", address.data(), port,
                  input.discarded->c_str());
         }
+        // RFC 7011 section 9: note lost or reordered messages.
+        if (input.gap) {
+          logit (LOG_WARNING, "recv_psamp: %s", input.gap->c_str());
+        }
         for (const PsampFrame &frame : input.frames) {
           if (processor.has_value()) {
             processor->wait_idle();

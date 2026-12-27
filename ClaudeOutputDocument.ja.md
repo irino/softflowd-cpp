@@ -197,7 +197,7 @@ TCPフラグをRFC 5103のReverse Information Element(Private Enterprise Number
 
 レコードは送信元のTemplateで復号するため、Templateより前に届いたものは
 破棄します。`dataLinkFrameSection`を持つ全レコードを使い、フレームは
-Ethernetとみなします。
+Ethernetとみなします。連番の飛びはログに出します。
 
 `PsampReceiver`クラスを新規実装し、IPFIXフレーミングのTemplate Set/Data Set
 を汎用的にデコードします(認識できないフィールドは長さ分だけスキップするため、

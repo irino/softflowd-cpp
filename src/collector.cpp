@@ -771,4 +771,45 @@ CollectorDecoder::decode_ipfix (std::span<const std::uint8_t> data, const std::s
   }
 }
 
+std::optional<std::string>
+SequenceTracker::check (const CollectorDecoder &decoder, std::span<const std::uint8_t> data,
+                        const std::string &exporter, std::uint16_t port) {
+  const auto &header = decoder.header();
+  if (!header || !header->seq) {
+    return std::nullopt;
+  }
+  const auto be = [&data] (std::size_t pos, std::size_t len) {
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < len; ++i) {
+      value = value << 8 | data[pos + i];
+    }
+    return value;
+  };
+  std::uint32_t domain = 0, step = 1;
+  if (header->version == 10) {
+    domain = be (12, 4);
+    step = decoder.records();
+  } else if (header->version == 9) {
+    domain = be (16, 4);
+  } else {
+    domain = be (20, 2);  // engine type and engine ID
+    step = be (2, 2);
+  }
+  const auto key = std::make_tuple (exporter, port, domain, static_cast<int> (header->version));
+  std::optional<std::string> gap;
+  const auto it = next_.find (key);
+  if (it != next_.end() && it->second != *header->seq) {
+    gap = "Sequence gap (v." + std::to_string (header->version) + ", " + exporter +
+          " port " + std::to_string (port) + ", domain " + std::to_string (domain) +
+          "): expected " + std::to_string (it->second) + ", got " +
+          std::to_string (*header->seq);
+  }
+  if (header->version == 10 && decoder.records_unknown()) {
+    next_.erase (key);
+  } else {
+    next_[key] = *header->seq + step;  // modulo 2^32
+  }
+  return gap;
+}
+
 }  // namespace softflowd_cpp

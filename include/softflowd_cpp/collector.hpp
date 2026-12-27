@@ -284,6 +284,35 @@ struct CollectorText {
 CollectorText
 datagram_to_text (CollectorDecoder &decoder, std::span<const std::uint8_t> data, const std::string &exporter, const std::function<std::string()> &stamp = text_timestamp);
 
+/**
+ * @brief The sequence numbers expected next, to report gaps (RFC 7011
+ * section 9).
+ *
+ * IPFIX counts Data Records, NetFlow v5 counts flows and NetFlow v9 counts
+ * datagrams. Nothing is expected after an IPFIX message whose records could not
+ * all be counted.
+ */
+class SequenceTracker {
+public:
+  /**
+   * @brief Checks the datagram that the decoder has just decoded.
+   *
+   * @param decoder The decoder, after feed() of this datagram.
+   * @param data The datagram.
+   * @param exporter The exporter.
+   * @param port Its source port: each Transport Session has its own numbers.
+   * @return The description of a gap, or nothing.
+   * @original check_sequence().
+   */
+  std::optional<std::string>
+  check (const CollectorDecoder &decoder, std::span<const std::uint8_t> data,
+         const std::string &exporter, std::uint16_t port);
+
+private:
+  /** Exporter, source port, observation domain and version. */
+  std::map<std::tuple<std::string, std::uint16_t, std::uint32_t, int>, std::uint32_t> next_;
+};
+
 }  // namespace softflowd_cpp
 
 #endif

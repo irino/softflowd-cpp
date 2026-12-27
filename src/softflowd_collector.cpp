@@ -24,10 +24,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <span>
 #include <string>
-#include <tuple>
 
 #include "softflowd_cpp/collector.hpp"
 
@@ -40,64 +38,6 @@ volatile std::sig_atomic_t g_stop_requested = 0;
 
 /** getopt_long() value of --log-sequence-gaps, which has no short option. */
 constexpr int kOptLogSequenceGaps = 256;
-
-/** Exporter, source port, observation domain and version of a sequence. */
-using SequenceKey = std::tuple<std::string, std::uint16_t, std::uint32_t, int>;
-
-/**
- * @brief Report a gap in the sequence numbers (RFC 7011 section 9).
- *
- * IPFIX counts Data Records, NetFlow v5 counts flows and NetFlow v9 counts
- * datagrams. Nothing is expected after an IPFIX message whose records could not
- * all be counted.
- *
- * @param next The number expected next, for each source.
- * @param decoder The decoder, after feed() of this datagram.
- * @param data The datagram.
- * @param exporter The exporter.
- * @param port Its source port: each Transport Session has its own numbers.
- * @original check_sequence().
- */
-void
-check_sequence (std::map<SequenceKey, std::uint32_t> &next,
-                const softflowd_cpp::CollectorDecoder &decoder,
-                std::span<const std::uint8_t> data, const std::string &exporter,
-                std::uint16_t port) {
-  const auto &header = decoder.header();
-  if (!header || !header->seq) {
-    return;
-  }
-  const auto be = [&data] (std::size_t pos, std::size_t len) {
-    std::uint32_t value = 0;
-    for (std::size_t i = 0; i < len; ++i) {
-      value = value << 8 | data[pos + i];
-    }
-    return value;
-  };
-  std::uint32_t domain = 0, step = 1;
-  if (header->version == 10) {
-    domain = be (12, 4);
-    step = decoder.records();
-  } else if (header->version == 9) {
-    domain = be (16, 4);
-  } else {
-    domain = be (20, 2);  // engine type and engine ID
-    step = be (2, 2);
-  }
-  const SequenceKey key{exporter, port, domain, header->version};
-  const auto it = next.find (key);
-  if (it != next.end() && it->second != *header->seq) {
-    std::fprintf (stderr,
-                  "%s Sequence gap (v.%d, %s port %u, domain %u): expected %u, got %u\n",
-                  softflowd_cpp::text_timestamp().c_str(), header->version,
-                  exporter.c_str(), port, domain, it->second, *header->seq);
-  }
-  if (header->version == 10 && decoder.records_unknown()) {
-    next.erase (key);
-    return;
-  }
-  next[key] = *header->seq + step;  // modulo 2^32
-}
 
 /**
  * @brief Print the command line usage.
@@ -250,7 +190,7 @@ collector_main (int argc, char **argv) {
 
   softflowd_cpp::CollectorDecoder decoder;
   static std::array<std::uint8_t, 65535> buf;
-  std::map<SequenceKey, std::uint32_t> next_sequence;
+  softflowd_cpp::SequenceTracker sequences;
   if (!text) {
     std::puts (softflowd_cpp::kCollectorCsvHeader);
     std::fflush (stdout);
@@ -294,7 +234,9 @@ collector_main (int argc, char **argv) {
       }
     }
     if (log_gaps) {
-      check_sequence (next_sequence, decoder, data, exporter, from_port);
+      if (const auto gap = sequences.check (decoder, data, exporter, from_port)) {
+        std::fprintf (stderr, "%s %s\n", softflowd_cpp::text_timestamp().c_str(), gap->c_str());
+      }
     }
     std::fflush (stdout);
   }

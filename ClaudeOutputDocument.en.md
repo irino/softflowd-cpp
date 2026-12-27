@@ -227,7 +227,8 @@ Elements (Private Enterprise Number 29305).
 
 Records are decoded with the templates of their sender, so those received
 before a template are dropped. Every record with a `dataLinkFrameSection` is
-used, and the frame is taken to be Ethernet.
+used, and the frame is taken to be Ethernet. Gaps in the sequence numbers are
+logged.
 
 A new `PsampReceiver` class generically decodes IPFIX-framed Template Sets
 and Data Sets (fields it doesn't recognize are skipped by their declared

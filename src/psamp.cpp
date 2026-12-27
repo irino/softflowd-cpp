@@ -204,6 +204,7 @@ PsampReceiver::receive (std::span<const std::uint8_t> data, const std::string &a
       decoder_.notes().empty() ? "Malformed packet" : decoder_.notes().front();
   } else {
     input.frames = std::move (frames_);
+    input.gap = sequences_.check (decoder_, data, address, port);
   }
   return input;
 }
